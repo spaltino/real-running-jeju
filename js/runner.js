@@ -1,8 +1,8 @@
 // 달리는 사람: 사람의 실제 움직임 기록으로 뼈를 움직이고, 미리 셈해 둔 옷 주름을 얹는다. 모양과 기록은 tools/runner 가 만든다
-import { T, U, Q, CAST as SHADE, mat, cast, bin, tex, clamp, lerp, smooth } from './core.js';
+import { T, U, Q, CAST as SHADE, mat, cast, pack, later, tex, clamp, lerp, smooth } from './core.js';
 import { CAST, WHO, whoOf } from './cast.js';
 import { wearOf } from './wear.js';
-const ROOT = new URL('../assets/runner/', import.meta.url).href, V = 13, HEADS = new Set(['baram', 'hyunmu', 'pado', 'oreum']), G2 = Math.PI / 180, XLA = 31, XLF = 32, XRA = 33, XRF = 34, XT = 35, NT = 4, NB = XT + NT; // XT 부터 넷은 묶은 머리의 마디
+const ROOT = new URL('../assets/runner/', import.meta.url).href, V = 14, G2 = Math.PI / 180, XLA = 31, XLF = 32, XRA = 33, XRF = 34, XT = 35, NT = 4, NB = XT + NT; // XT 부터 넷은 묶은 머리의 마디
 // ---- 사원수 셈 (배열 [x,y,z,w] 를 o 번째 칸부터 읽고 쓴다)
 const qmul = (o, i, a, j, b, k) => { const ax = a[j], ay = a[j + 1], az = a[j + 2], aw = a[j + 3], bx = b[k], by = b[k + 1], bz = b[k + 2], bw = b[k + 3]; o[i] = aw * bx + ax * bw + ay * bz - az * by; o[i + 1] = aw * by - ax * bz + ay * bw + az * bx; o[i + 2] = aw * bz + ax * by - ay * bx + az * bw; o[i + 3] = aw * bw - ax * bx - ay * by - az * bz; };
 const qrot = (o, i, q, j, x, y, z) => { const a = q[j], b = q[j + 1], c = q[j + 2], w = q[j + 3], tx = 2 * (b * z - c * y), ty = 2 * (c * x - a * z), tz = 2 * (a * y - b * x); o[i] = x + w * tx + b * tz - c * ty; o[i + 1] = y + w * ty + c * tx - a * tz; o[i + 2] = z + w * tz + a * ty - b * tx; };
@@ -17,37 +17,17 @@ const warp = (p, c, c1) => { p -= Math.floor(p); let o = 0; if (p >= .5) p -= .5
 const BOX = new Map();
 const take = async id => { let e = BOX.get(id); if (!e) BOX.set(id, e = { n: 0, p: load(id) }); e.n++; try { return await e.p; } catch (x) { BOX.delete(id); throw x; } };
 const give = async id => { const e = BOX.get(id); if (!e || --e.n > 0) return; const D = await e.p; if (e.n > 0) return; for (const k in D.geo) for (const l in D.geo[k]) D.geo[k][l].dispose(); for (const t of [D.vat, D.skin, D.hair, D.eye, D.HD?.tex]) t?.dispose(); };
-// 얼굴과 머리카락이 한 덩어리인 머리(tools/tripo/build.sh 가 만든다): 점, 삼각형, 몸 살결에서 남길 삼각형, 살색 맞춤, 묶은 꼬리를 옮길 거리
-function headOf(b, geo, tail) {
-  const [n, hi, lo, bh, bl] = new Uint32Array(b, 0, 5), F = new Float32Array(b, 20, 10); let o = 60; const at = (A, k, w, nm) => { const a = new T.BufferAttribute(new A(b, o, n * k), k, nm); o += n * w; return a; };
-  const att = { position: at(Float32Array, 3, 12), uv: at(Float32Array, 2, 8), normal: at(Int8Array, 4, 4, true), bi: at(Uint8Array, 4, 4), bw: at(Uint8Array, 4, 4, true), ac: at(Uint8Array, 4, 4, true), ae: at(Uint8Array, 4, 4) }, ix = c => { const a = new Uint32Array(b, o, c); o += c * 4; return a; };
-  const mk = (A, i) => { const g = new T.BufferGeometry(); for (const k in A) g.setAttribute(k, A[k]); g.setIndex(new T.BufferAttribute(i, 1)); g.boundingSphere = new T.Sphere(new T.Vector3(0, .95, 0), 1.6); return g; };
-  geo.head = { hi: mk(att, ix(hi)), lo: mk(att, ix(lo)) }; const S = geo.skin.hi.attributes; for (const k of ['hi', 'lo']) geo.skin[k].dispose(); geo.skin = { hi: mk(S, Uint16Array.from(ix(bh))), lo: mk(S, Uint16Array.from(ix(bl))) };
-  if (tail.length) { // 묶은 꼬리만 남겨 새 머리의 묶은 자리로 옮긴다
-    const h = geo.hair, p = h.hi.attributes.position, e = h.hi.attributes.ae.array, w = h.hi.attributes.bw.array, q = h.hi.attributes.bi.array, on = i => { if (e[i * 4] === 9 || e[i * 4] === 5) return true; let s = 0; for (let k = 0; k < 4; k++) if (q[i * 4 + k] >= XT) s += w[i * 4 + k]; return s > 200; };
-    for (let i = 0; i < p.count; i++) for (let k = 0; k < 3; k++) p.array[i * 3 + k] += F[4 + k]; for (const t of tail) for (let k = 0; k < 3; k++) t[k] += F[4 + k]; for (const l in h) { const s = h[l].index.array, a = []; for (let i = 0; i < s.length; i += 3) if (on(s[i]) && on(s[i + 1]) && on(s[i + 2])) a.push(s[i], s[i + 1], s[i + 2]); h[l].setIndex(a); }
-  } else { for (const l in geo.hair) geo.hair[l].dispose(); delete geo.hair; } for (const l in geo.eye) geo.eye[l].dispose(); delete geo.eye;
-  const g = [F[0], F[1], F[2]]; return { hue: [F[7], F[8], F[9]], body: g.map(x => F[3] / x), tone: [F[3], F[3], F[3]] };
-}
 async function load(id) {
-  const DIR = ROOT + id + '/';
-  const hp = HEADS.has(id) ? Promise.all([bin(DIR + 'head.bin?v=' + V), tex(DIR + 'head.webp?v=' + V, { srgb: true })]) : null, pics = Promise.all([tex(DIR + 'skin.webp?v=' + V, { srgb: true }), tex(DIR + 'hair.webp?v=' + V, { repeat: false }), tex(DIR + 'eye.webp?v=' + V, { srgb: true })]); hp?.catch(() => { }); pics.catch(() => { }); // 네 묶음을 한꺼번에 받는다
-  const buf = await bin(DIR + 'runner.bin?v=' + V), jl = new Uint32Array(buf, 0, 1)[0], J = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 4, jl))), B0 = 4 + jl, u8 = new Uint8Array(buf);
-  const [skin, hair, eye] = await pics;
-  const geo = {}; for (const g of J.groups) {
-    // 바이트 자리끼리 모아 둔 것을 다시 점마다 묶는다
-    const n = g.nv, pick = (a, b) => { const o = new Uint8Array(n * (b - a)), w = b - a; for (let k = a; k < b; k++) { const s = B0 + g.v + k * n; for (let i = 0; i < n; i++) o[i * w + k - a] = u8[s + i]; } return o; };
-    const att = { position: new T.BufferAttribute(new Float32Array(pick(0, 12).buffer), 3), normal: new T.BufferAttribute(new Int8Array(pick(12, 16).buffer), 4, true), uv: new T.BufferAttribute(new Float32Array(pick(16, 24).buffer), 2), bi: new T.BufferAttribute(pick(24, 28), 4, false), bw: new T.BufferAttribute(pick(28, 32), 4, true), ac: new T.BufferAttribute(pick(32, 36), 4, true), ae: new T.BufferAttribute(pick(36, 40), 4, false) };
-    const mk = l => { const q = new T.BufferGeometry(); for (const k in att) q.setAttribute(k, att[k]); q.setIndex(new T.BufferAttribute(new Uint16Array(buf.slice(B0 + g[l][0], B0 + g[l][0] + g[l][1] * 2)), 1)); q.boundingSphere = new T.Sphere(new T.Vector3(0, .95, 0), 1.6); return q; }; geo[g.n] = { hi: mk('hi'), lo: mk('lo') }; if (g.n === 'hair') { const e = att.ae.array, s = geo.hair.lo.index.array, a = []; for (let i = 0; i < s.length; i += 3) if (!e[s[i] * 4] || e[s[i] * 4] > 3) a.push(s[i], s[i + 1], s[i + 2]); const q = geo.hair.sh = geo.hair.lo.clone(); for (const k in att) q.setAttribute(k, att[k]); q.setIndex(a); }
-  }
-  const clips = {}; for (const c of J.clips) clips[c.n] = { ...c, q: new Int16Array(buf.slice(B0 + c.q, B0 + c.q + c.nf * 31 * 8)), r: new Float32Array(buf.slice(B0 + c.r, B0 + c.r + c.nf * 12)) };
-  // 옷 흔들림 기록을 정수 그림 한 장으로. xyz = 벗어난 만큼(12비트, 0.25mm)과 그늘, w = 방향
-  const A = J.vat, n = A.n, W = 1024, rows = Math.ceil(n / W), S = n * A.nf, o = B0 + A.o, D = new Uint16Array(W * rows * A.nf * 4), p = new Int16Array(n * 3), q = new Uint8Array(n * 3), p0 = new Int16Array(n * 3), q0 = new Uint8Array(n * 3), nb = new Uint16Array(buf.slice(B0 + J.nb, B0 + J.nb + n * 2)); for (let i = 0; i < n; i++) q[i * 3] = q[i * 3 + 1] = 128, q[i * 3 + 2] = 255;
-  for (let f = 0; f < A.nf; f++) { p0.set(p); q0.set(q); for (let i = 0; i < n; i++) { const k = o + f * n + i, r = nb[i] < n ? nb[i] * 3 : -1, d = (f * rows * W + i) * 4; for (let c = 0; c < 3; c++) { const z = u8[k + c * S] | u8[k + (c + 3) * S] << 8; p[i * 3 + c] += (z & 1 ? -(z + 1 >> 1) : z >> 1) + (r < 0 ? 0 : p[r + c] - p0[r + c]); q[i * 3 + c] += u8[k + (c + 6) * S] + (r < 0 ? 0 : q[r + c] - q0[r + c]); } // 이웃 점이 움직인 만큼은 빼고 적혀 있다
-    const ao = q[i * 3 + 2]; D[d] = clamp(p[i * 3] + 2048, 0, 4095) | (ao & 15) << 12; D[d + 1] = clamp(p[i * 3 + 1] + 2048, 0, 4095) | (ao >> 4) << 12; D[d + 2] = clamp(p[i * 3 + 2] + 2048, 0, 4095); D[d + 3] = q[i * 3] | q[i * 3 + 1] << 8; } }
-  const vat = new T.DataTexture(D, W, rows * A.nf, T.RGBAIntegerFormat, T.UnsignedShortType); vat.internalFormat = 'RGBA16UI'; vat.minFilter = vat.magFilter = T.NearestFilter; vat.generateMipmaps = false; vat.unpackAlignment = 4; vat.needsUpdate = true;
-  let HD = null; if (hp) { const [h, t] = await hp; HD = { ...headOf(h, geo, J.tail), tex: t }; }
-  return { J, geo, clips, vat, rows, skin, hair, eye, HD };
+  // 얼굴과 머리카락이 한 덩어리인 머리까지 한 파일에 들어 있다(tools/pack/runner.cpp). 묶은 머리 그림은 꼬리가 있는 사람만 받는다
+  const DIR = ROOT + id + '/', z = Q.lo ? '_s' : '', pics = Promise.all([tex(DIR + `skin${z}.webp?v=` + V, { srgb: true }), tex(DIR + `head${z}.webp?v=` + V, { srgb: true })]); pics.catch(() => { });
+  const { J, F, geo: L, clips: q, rows, D } = await pack(DIR + 'runner.bin?v=' + V, 'runner', { id }), [skin, ht] = await pics, hair = L.hair ? await tex(DIR + 'hair.webp?v=' + V, { repeat: false }) : null, geo = {};
+  for (const k in L) { const g = L[k], at = (a, n, nm) => new T.BufferAttribute(a, n, nm), att = { position: at(g.position, 3), normal: at(g.normal, 4, true), uv: at(g.uv, 2), bi: at(g.bi, 4), bw: at(g.bw, 4, true), ac: at(g.ac, 4, true), ae: at(g.ae, 4) }; geo[k] = {}; for (const l of ['hi', 'lo', 'sh']) if (g[l]) { const o = geo[k][l] = new T.BufferGeometry(); for (const n in att) o.setAttribute(n, att[n]); o.setIndex(at(g[l], 1)); o.boundingSphere = new T.Sphere(new T.Vector3(0, .95, 0), 1.6); } }
+  const clips = {}; J.clips.forEach((c, i) => { clips[c.n] = { ...c, ...q[i] }; });
+  // 옷 흔들림 기록: 정수 그림 한 장. xyz = 벗어난 만큼(12비트, 0.25mm)과 그늘, w = 방향
+  const vat = new T.DataTexture(D, 1024, rows * J.vat.nf, T.RGBAIntegerFormat, T.UnsignedShortType); vat.internalFormat = 'RGBA16UI'; vat.minFilter = vat.magFilter = T.NearestFilter; vat.generateMipmaps = false; vat.unpackAlignment = 4; vat.needsUpdate = true;
+  // 빨리 달리기와 점프의 옷 주름은 출발선이 준비된 뒤에 받는다. 그때까지는 비슷한 동작의 주름을 쓴다
+  later.add(async () => { const m = await pack(DIR + 'runner2.bin?v=' + V, 'runner2', { id }); vat.image.data = m.D; vat.needsUpdate = true; }, true);
+  const g = [F[0], F[1], F[2]]; return { J, geo, clips, vat, rows, skin, hair, eye: null, HD: { hue: [F[7], F[8], F[9]], body: g.map(x => F[3] / x), tone: [F[3], F[3], F[3]], tex: ht } };
 }
 // ---- 셰이더: 이중 사원수(부피 유지)와 보통 방식을 섞어 살을 입힌다
 const SK = /* glsl */`

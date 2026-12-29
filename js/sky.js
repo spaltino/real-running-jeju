@@ -1,6 +1,6 @@
 // 하늘: 대기 색 위에 해와 구름을 얹는다. 구름은 진짜 부피로 계산하되(빛이 구름 속을 지나는 만큼 어두워진다) 하늘 그림 한 장에 조금씩 나눠 그려 매 프레임의 일을 줄인다
 import { ST } from './stages.js';
-import { T, U, Q, mat, clamp, lerp, smooth, GLSL } from './core.js';
+import { idle, T, U, Q, mat, clamp, lerp, smooth, GLSL } from './core.js';
 import { CLU, TILE } from './clouds.js';
 import { FullScreenQuad } from '../vendor/postprocessing/Pass.js';
 const HF = T.HalfFloatType, v = x => ({ value: x }), lo = Q.lo, W = lo ? 1536 : 4096, H = lo ? 384 : 960, ND = lo ? 64 : 128, STEP = lo ? 110 : 320;
@@ -92,6 +92,12 @@ export async function makeSky(F) {
   const o = new T.Mesh(new T.SphereGeometry(1, 32, 20), m); o.frustumCulled = false; o.renderOrder = 50; const f = new T.Vector3();
   return {
     group: o, cover: () => cover,
+    // 첫 구름 그림 두 장을 좁은 띠로 나눠 그린다. 한 번에 그리면 약한 그래픽이 멈춘 것으로 여겨져 꺼진다
+    async warm(cam, stage) {
+      if (ready) return; R = stage.R; const gl = R.getContext(), old = R.getRenderTarget(), N = lo ? 16 : 48; init(); R.setRenderTarget(old); await idle(gl); const cl = U.uCl.value; key = cl.x.toFixed(3) + ',' + U.uSun.value.toArray().map(q => q.toFixed(3)).join(); begin(cam, 0); pos[1].copy(pos[0]); shade(); R.setRenderTarget(old); await idle(gl);
+      for (const i of [0, 1]) for (let j = 0; j < N; j++) { strip(map[i], Math.round(W * j / N), Math.round(W * (j + 1) / N)); R.setRenderTarget(old); await idle(gl); if (gl.isContextLost()) return; }
+      u.m0.value = map[0].texture; u.m1.value = map[1].texture; u.mk.value = 0; half(qa, true); U.uClM.value = atl.texture; R.setRenderTarget(old); ready = true; await idle(gl);
+    },
     update(cam, dt, stage) {
       R = stage.R; const old = R.getRenderTarget(), cl = U.uCl.value, L = U.uSun.value; if (!ready) init();
       drift.y += -.80 * 7 * dt; drift.z += -.60 * 7 * dt; // 구름은 바람을 따라 초속 7m 로 흐른다

@@ -4,7 +4,17 @@ import { CLOUD, CLU } from './clouds.js';
 export { T };
 const q = new URLSearchParams(location.search), phone = /iPhone|iPad|Android|Mobile/i.test(navigator.userAgent) || (navigator.maxTouchPoints > 1 && /Mac/.test(navigator.userAgent));
 // 화질: hi = 컴퓨터, lo = 휴대폰. 주소에 ?q=lo 를 붙이면 컴퓨터에서도 휴대폰 화질을 볼 수 있다
-export const Q = { lo: (q.get('q') || (phone ? 'lo' : 'hi')) === 'lo', phone, arg: q };
+// 3D 를 켜고 그래픽 이름을 본다. 내장 그래픽이나 지난번에 끊긴 기계는 컴퓨터라도 가벼운 화질로 연다(?q=hi 로 이길 수 있다)
+export const GL = document.getElementById('c')?.getContext('webgl2', { antialias: false, alpha: false, depth: false, stencil: false, powerPreference: 'high-performance', preserveDrawingBuffer: !!q.get('shot') }) || null;
+export const GPU = (() => { try { const e = GL?.getExtension('WEBGL_debug_renderer_info'); return GL ? String(GL.getParameter(e ? e.UNMASKED_RENDERER_WEBGL : GL.RENDERER)) : ''; } catch { return ''; } })();
+export const weakGPU = n => /Intel/i.test(n) && !/Arc(\(TM\))? [AB]\d{3}/i.test(n) || /Radeon.*Graphics/i.test(n) && (!/ RX |Radeon Pro/i.test(n) || /RX Vega (3|6|8|10|11)\b/i.test(n)) || /GeForce (MX|GT |[89]\d\dM|9[1-4]0)|Adreno|Qualcomm|Mali|Basic Render|SwiftShader|llvmpipe|WARP/i.test(n);
+// 그래픽이 끊긴 적이 있는지. n 끊긴 횟수, at 마지막 때, open 여는 중(다 열리거나 화면을 떠나면 지운다. 남아 있으면 여는 도중에 죽은 것이다). 30일이 지나면 잊는다
+const GK = 'real-running-jeju-gfx', rd = () => { try { const g = JSON.parse(localStorage.getItem(GK)); return g && Date.now() - g.at < 2592e6 ? g : { n: 0 }; } catch { return { n: 0 }; } }, wr = g => { try { localStorage.setItem(GK, JSON.stringify({ ...g, at: Date.now() })); } catch { } };
+export const gfx = { lost() { const g = rd(); wr({ n: g.n + 1 }); }, open() { wr({ ...rd(), open: 1 }); }, done() { const g = rd(); if (g.open) wr({ n: g.n }); } };
+{ const g = rd(); if (g.open) wr({ n: g.n + 1 }); } const cuts = rd().n;
+export const Q = { lo: (q.get('q') || (phone || cuts || weakGPU(GPU) ? 'lo' : 'hi')) === 'lo', min: q.get('q') === 'lo' || cuts > 0 && q.get('q') !== 'hi', tiny: cuts > 1 && q.get('q') !== 'hi', phone, arg: q };
+// 그래픽에 맡긴 일이 끝날 때까지 화면을 막지 않고 기다린다. 무거운 일을 한꺼번에 몰아 맡기지 않으려고 쓴다
+export const idle = async gl => { const s = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0); gl.flush(); if (!s) return; const t = performance.now(); for (;;) { await new Promise(r => setTimeout(r, 2)); const k = gl.clientWaitSync(s, 0, 0); if (k === gl.ALREADY_SIGNALED || k === gl.CONDITION_SATISFIED || k === gl.WAIT_FAILED || gl.isContextLost() || performance.now() - t > 20000) break; } gl.deleteSync(s); };
 const v = x => ({ value: x });
 // 잡음 재료: 칸마다 난수를 담은 그림. 화소마다 난수를 여덟 번씩 셈하는 대신 그림을 한 번 읽는다(먼 섬과 산, 바위 색이 이것으로 훨씬 가벼워졌다)
 const noiseTex = () => { let s = 7; const r = () => { s = Math.imul(s ^ s >>> 15, 0x2c1b3c6d) + 0x9e3779b9 | 0; let t = Math.imul(s ^ s >>> 13, 0x297a2d39); return (t ^ t >>> 16) >>> 0; }, fill = n => { const a = new Uint32Array(n); for (let i = 0; i < n; i++) a[i] = r(); return new Uint8Array(a.buffer); }, set = t => { t.minFilter = t.magFilter = T.LinearFilter; t.wrapS = t.wrapT = t.wrapR = T.RepeatWrapping; t.needsUpdate = true; return t; }; return [set(new T.DataTexture(fill(65536), 256, 256)), set(new T.Data3DTexture(fill(262144), 64, 64, 64))]; }, [N2, N3] = noiseTex();
@@ -99,7 +109,7 @@ export function mat(o) {
 // 그림자를 드리우는 물체 등록. near(16m) mid(70m) far(320m) 가운데 어디에 그릴지 고른다
 export const CAST = new T.Scene(); CAST.matrixWorldAutoUpdate = false;
 export function cast(mesh, near = true, mid = true, far = true, geometry = null) {
-  const p = new T.Mesh(geometry || mesh.geometry, mesh.material.userData.depth); p.matrixAutoUpdate = p.matrixWorldAutoUpdate = false; p.matrixWorld = mesh.matrixWorld; p.frustumCulled = mesh.frustumCulled; p.userData = { c: [near, mid, far], of: mesh }; CAST.add(p); return p;
+  const p = new T.Mesh(geometry || mesh.geometry, mesh.material.userData.depth); p.matrixAutoUpdate = p.matrixWorldAutoUpdate = false; p.matrixWorld = mesh.matrixWorld; p.frustumCulled = mesh.frustumCulled; p.userData = { c: [near, mid, far], of: mesh, src: mesh }; CAST.add(p); return p;
 }
 // 파일 읽기. .bin 은 gzip 으로 묶여 있고 자동으로 푼다
 // 휴대폰 통신에서는 가끔 한 번씩 실패한다. 조금 쉬었다가 두 번 더 받아 본다
@@ -113,7 +123,7 @@ export const NETS = { got: 0, run: [0, 0], at: 0, on: null }; const live = new S
 let tk = 0; setInterval(() => { const now = performance.now(), late = now - tk > 5000; tk = now; if (late || document.hidden || !live.size) { NETS.at = performance.now(); return; } if (performance.now() - NETS.at > 20000) { NETS.at = performance.now(); for (const c of live) c.abort(); } }, 1000);
 document.addEventListener('visibilitychange', () => { NETS.at = performance.now(); }); // 다른 앱에 다녀온 시간은 세지 않는다
 const get = (url, how) => retry(async i => {
-  const c = new AbortController(), rn = url.includes('/runner/'); let n = 0, all = 0; if (!live.size) NETS.at = performance.now(); live.add(c);
+  const c = new AbortController(), rn = /\/runner\/(?!.*runner2)/.test(url); let n = 0, all = 0; if (!live.size) NETS.at = performance.now(); live.add(c);
   const put = d => { n += d; NETS.got += d; if (rn) NETS.run[0] += d; NETS.at = performance.now(); NETS.on?.(); };
   try {
     const r = await fetch(again(url, i), { signal: c.signal }); if (!r.ok) throw Error(url + ' ' + r.status); all = +r.headers.get('content-length') || 0; if (rn) NETS.run[1] += all; put(0);
@@ -125,10 +135,23 @@ export async function bin(url) {
   const b = await get(url, 'arrayBuffer'), h = new Uint8Array(b, 0, 2);
   return h[0] === 0x1f && h[1] === 0x8b ? new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer() : b;
 }
+// 압축한 모양 파일을 받아 일꾼에게 풀게 한다. 일꾼이 없거나 죽으면 이 자리에서 푼다
+let wk = null, wn = 0, here = null; const wait = new Map(), slow = (job, b, o) => (here ??= import('./unpack.js')).then(m => { if (job === 'place') m.setField(o.F()); return m.JOBS[job](b, o || {}); });
+const off = () => { if (!wk) return; wk.terminate(); wk = 0; const L = [...wait.values()]; wait.clear(); (async () => { for (const w of L) await slow(w.job, w.b, w.o).then(w.ok, w.no); })(); };
+export const work = (job, b, o) => { if (wk === null) try { wk = new Worker(new URL('./unpack.js', import.meta.url), { type: 'module' }); wk.onmessage = ({ data: { n, r, e } }) => { const w = wait.get(n); if (!w) return; wait.delete(n); w.done = 1; e ? w.no(Error(e)) : w.ok(r); }; wk.onerror = e => { e.preventDefault?.(); off(); }; } catch { wk = 0; } if (!wk) return slow(job, b, o); return new Promise((ok, no) => { const n = ++wn; wait.set(n, { job, b, o, ok, no }); wk.postMessage({ n, job, b, o: o && { ...o, F: undefined } }); }); };
+export const pack = async (url, job, o) => work(job, await get(url, 'arrayBuffer'), typeof o === 'function' ? await o() : o);
 export const json = url => get(url, 'json');
+// 나중에 받아도 되는 것들의 줄. 출발선이 준비된 뒤(open) 하나씩 차례로 받아 조금씩 올린다. first = 줄 맨 앞에
+export const later = (() => { const L = []; let on = 0, busy = null; const go = () => { if (on && !busy && L.length) busy = (async () => { while (L.length) { try { await L.shift()(); } catch (e) { console.warn('나중에 받는 것 하나를 건너뜀: ' + (e?.message || e)); } } busy = null; })(); }; return { add(f, first) { first ? L.unshift(f) : L.push(f); go(); }, open() { on = 1; go(); }, async all() { on = 1; go(); while (busy) await busy; }, get left() { return L.length + (busy ? 1 : 0); } }; })();
+export const rest = ms => new Promise(r => setTimeout(r, ms));
+// 오래 걸리는 셈 사이사이에 부른다. 24ms 넘게 붙들고 있었으면 화면에 차례를 넘긴다
+let bt = performance.now(); export const breath = async () => { if (performance.now() - bt < 24) return; await rest(0); bt = performance.now(); };
 const TL = new T.TextureLoader();
 export async function tex(url, { srgb = false, repeat = true, aniso = Q.lo ? 4 : 8, flip = false, mip = true } = {}) {
-  const u = await get(url, 'blob').then(b => URL.createObjectURL(b)), t = await TL.loadAsync(u).catch(() => retry(i => TL.loadAsync(again(url, i)))).catch(() => { throw Error('그림을 받지 못함: ' + url); }); URL.revokeObjectURL(u); t.colorSpace = srgb ? T.SRGBColorSpace : T.NoColorSpace; t.wrapS = t.wrapT = repeat ? T.RepeatWrapping : T.ClampToEdgeWrapping; t.anisotropy = aniso; t.flipY = flip; t.generateMipmaps = mip; t.minFilter = mip ? T.LinearMipmapLinearFilter : T.LinearFilter; t.needsUpdate = true; return t;
+  const bl = await get(url, 'blob'); let t = null; // 그림 풀기도 뒤에서 한다. 이 방법을 모르는 브라우저는 예전대로
+  try { const im = await createImageBitmap(bl, { imageOrientation: flip ? 'flipY' : 'none', premultiplyAlpha: 'none', colorSpaceConversion: 'none' }); t = new T.Texture(im); flip = false; } catch { }
+  if (!t) { const u = URL.createObjectURL(bl); t = await TL.loadAsync(u).catch(() => retry(i => TL.loadAsync(again(url, i)))).catch(() => { throw Error('그림을 받지 못함: ' + url); }); URL.revokeObjectURL(u); }
+  t.colorSpace = srgb ? T.SRGBColorSpace : T.NoColorSpace; t.wrapS = t.wrapT = repeat ? T.RepeatWrapping : T.ClampToEdgeWrapping; t.anisotropy = aniso; t.flipY = flip; t.generateMipmaps = mip; t.minFilter = mip ? T.LinearMipmapLinearFilter : T.LinearFilter; t.needsUpdate = true; return t;
 }
 export const clamp = (x, a, b) => Math.min(b, Math.max(a, x)), lerp = (a, b, t) => a + (b - a) * t, smooth = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 export function rng(s = 1) { return () => { s |= 0; s = s + 0x6D2B79F5 | 0; let t = Math.imul(s ^ s >>> 15, 1 | s); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }

@@ -23,7 +23,7 @@ export class Light {
     this.pr = new T.WebGLRenderTarget(16, 16, { type: T.FloatType, depthBuffer: false, minFilter: T.NearestFilter, magFilter: T.NearestFilter }); this.buf = new Float32Array(16 * 16 * 4);
     this.qS = fsq(SKYFS, { el: { value: 0 }, hz: { value: 1 }, ...(ST.pal ? { cz: { value: lin(ST.pal[0]) }, cm: { value: lin(ST.pal[1]) }, ch: { value: lin(ST.pal[2]) }, cg: { value: lin(ST.pal[3]) }, ck: { value: ST.pk } } : {}) }); this.qP = fsq(PRFS, { s: { value: this.sky.texture } });
     // 그림자 3단: 가까이 / 중간 / 멀리
-    this.size = Q.lo ? [1024, 1024, 1024] : [2048, 2048, 2048]; this.rad = Q.lo ? [11, 48, 260] : [15, 64, 330];
+    this.size = Q.min ? [768, 768, 768] : Q.lo ? [1024, 1024, 1024] : [2048, 2048, 2048]; this.rad = Q.lo ? [11, 48, 260] : [15, 64, 330];
     this.cas = this.size.map((n, i) => { const rt = new T.WebGLRenderTarget(n, n, { depthBuffer: true, format: T.RedFormat }); /* 색은 쓰지 않으니 가장 작은 형식으로 */ const d = rt.depthTexture = new T.DepthTexture(n, n, T.UnsignedIntType); d.compareFunction = T.LessEqualCompare; d.minFilter = d.magFilter = T.LinearFilter; U['uS' + i].value = d; const c = new T.OrthographicCamera(-1, 1, 1, -1, .5, 900); c.matrixAutoUpdate = true; return { rt, c, n, at: new T.Vector3(1e9, 0, 0), k: 0 }; });
     U.uSTx.value.set(...this.rad.map((r, i) => 2 * r / this.size[i])); this.B = new T.Matrix4().set(.5, 0, 0, .5, 0, .5, 0, .5, 0, 0, .5, .5, 0, 0, 0, 1); this.dirty = true; this.v = new T.Vector3(); this.f = new T.Vector3(); this.m = new T.Matrix4();
   }

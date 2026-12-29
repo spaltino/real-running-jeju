@@ -1,11 +1,10 @@
 // 미리 구워 둔 지형을 읽어 셰이더와 게임이 함께 쓴다
 import { ST } from './stages.js';
-import { T, U, bin, json, clamp, smooth } from './core.js';
-const V = ST.id ? 8 : 6;
+import { T, U, pack, json, clamp, smooth } from './core.js';
+const V = 9;
 export async function loadField(base = ST.dir) {
-  const [J, h, a, b, c] = await Promise.all([json(base + 'world.json?v=' + V), ...['height', 'maska', 'maskb', 'maskc'].map(n => bin(base + n + '.bin?v=' + V).then(x => new Uint8Array(x)))]);
-  const { hw, hh, hc, mw, mh, mc, x0, z0 } = J, N = hw * hh, H = new Float32Array(N); for (let j = 0, k = 0; j < hh; j++) { let p = 0; for (let i = 0; i < hw; i++, k++) { p = (p + (h[k] << 8 | h[N + k])) & 65535; H[k] = J.lo + p * J.sc; } }
-  const un = m => { const M = mw * mh, o = new Uint8Array(M * 4); for (let c = 0; c < 4; c++) for (let j = 0, k = 0; j < mh; j++) { let p = 0; for (let i = 0; i < mw; i++, k++) { p = (p + m[c * M + k]) & 255; o[k * 4 + c] = p; } } return o; }, A = un(a), B = un(b), C = un(c);
+  const jp = json(base + 'world.json?v=' + V), [J, { H, A, B, C }] = await Promise.all([jp, pack(base + 'field.bin?v=' + V, 'field', () => jp)]);
+  const { hw, hh, hc, mw, mh, mc, x0, z0 } = J;
   // 새 코스의 집 앞마당: 풀 대신 다져진 자갈땅
   if (ST.town) { const R = J.road; for (let i = 0; i + 4 < R.length; i += 4) { const s = R[i + 3]; if (!ST.town.some(([a, b]) => s > a && s < b)) continue; const dx = R[i + 4] - R[i], dz = R[i + 6] - R[i + 2], l = Math.hypot(dx, dz); for (let o = 3; o < 15; o += mc * .5) for (let e = 0; e < 1; e += .2) { const x = R[i] + dx * e + dz / l * o, z = R[i + 2] + dz * e - dx / l * o, a = Math.round((x - x0) / mc), b = Math.round((z - z0) / mc); if (a < 0 || b < 0 || a >= mw || b >= mh) continue; const k = (b * mw + a) * 4; C[k + 1] = 255; A[k + 1] = A[k + 2] = 0; B[k + 2] = 0; } } }
   const tH = new T.DataTexture(H, hw, hh, T.RedFormat, T.FloatType); tH.needsUpdate = true; U.uH.value = tH; U.uHG.value.set(x0, z0, hc, 0);

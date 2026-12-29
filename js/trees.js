@@ -1,6 +1,6 @@
 // 곰솔(제주 바닷가의 검은 소나무): 바람에 기운 줄기, 층층이 벌어진 가지, 가지 끝마다 뭉친 솔잎. 다섯 그루를 만들어 두고 크기와 방향을 달리해 심는다
 import { ST } from './stages.js';
-import { T, U, Q, mat, cast, rng, clamp, lerp, smooth, tex } from './core.js';
+import { T, U, Q, mat, cast, rng, clamp, breath, lerp, smooth, tex } from './core.js';
 import { hash, noise } from './scatter.js';
 import { PV, PF } from './plantlight.js';
 const lo = Q.lo, NV = 5, v3 = (x, y, z) => new T.Vector3(x, y, z);
@@ -19,7 +19,8 @@ function pine(seed) {
     C.push([on(.93), tan(.95), .95 + .3 * r(), r()]); C.push([on(.70), tan(.7).add(v3(0, .5, 0)).normalize(), .85, r()]); }
   for (let i = 0; i < 6; i++) { const a = i * 1.05 + r(); C.push([at(.93 + .06 * r()), v3(Math.cos(a) * .6, .8, Math.sin(a) * .6).normalize(), .9 + .3 * r(), r()]); } for (let i = 0; i < 5; i++) { const t = .10 + .25 * r(), a = r() * 6.28, p = at(t), l = .25 + .5 * r(), q = [p.clone()]; let b = a, e = .25 * r(); for (let j = 0; j < 4; j++) { b += (r() - .5) * .8; e += (r() - .62) * .5; q.push(q[j].clone().add(v3(Math.cos(b) * l * .25, e * l * .25, Math.sin(b) * l * .25))); } B.push([q, [.015, .010, .008, .006, .002], 2]); } // 아래쪽의 마른 곁가지
   // 그늘: 위와 바깥쪽에 다른 솔잎 뭉치가 많을수록 어둡다
-  const occ = p => { const ax = at(clamp(p.y / H, 0, 1)), o = v3(p.x - ax.x, 0, p.z - ax.z), l = o.length(); o.multiplyScalar(l > .01 ? .55 / l : 0); let s = 0; for (const c of C) { const d = Math.hypot(c[0].x + c[1].x * .4 - p.x - o.x, c[0].y + c[1].y * .4 - p.y - .75, c[0].z + c[1].z * .4 - p.z - o.z); s += smooth(1.35, .1, d); } return 1 / (1 + s * .34); };
+  const CX = new Float64Array(C.length * 3); C.forEach((c, i) => { CX[i * 3] = c[0].x + c[1].x * .4; CX[i * 3 + 1] = c[0].y + c[1].y * .4; CX[i * 3 + 2] = c[0].z + c[1].z * .4; });
+  const occ = p => { const f = clamp(clamp(p.y / H, 0, 1), 0, .9999) * N, i = f | 0, g = f - i, a = P[i], b = P[i + 1]; let ox = p.x - (a.x + (b.x - a.x) * g), oz = p.z - (a.z + (b.z - a.z) * g); const l = Math.hypot(ox, oz), m = l > .01 ? .55 / l : 0, X = p.x + ox * m, Y = p.y + .75, Z = p.z + oz * m; let s = 0; for (let k = 0; k < CX.length; k += 3) { const x = CX[k] - X, y = CX[k + 1] - Y, z = CX[k + 2] - Z, q = x * x + y * y + z * z; if (q >= 1.8225) continue; const t = Math.min(1, (1.35 - Math.sqrt(q)) / 1.25); s += t * t * (3 - 2 * t); } return 1 / (1 + s * .34); };
   const card = (M, b, d, f, L, w, tile, ph) => { const s = v3(0, 0, 0).crossVectors(d, f).normalize(), u0 = (tile % 2) * .5 + .006, v0 = (tile >> 1) * .5 + .006, idx = []; for (let i = 0; i < 2; i++) for (let k = -1; k <= 1; k += 2) { const p = b.clone().addScaledVector(d, L * i).addScaledVector(s, k * w * .5), ax = at(clamp((p.y - .9) / H, 0, 1)), n = v3(p.x - ax.x, (p.y - ax.y) * .85, p.z - ax.z).normalize().lerp(f.y < 0 ? f.clone().negate() : f, .25).normalize(); idx.push(M.v(p, n, u0 + (k * .5 + .5) * .488, v0 + (1 - i) * .488, occ(p) * (i ? 1 : .8), .3 + .7 * i, ph)); } M.i.push(idx[0], idx[1], idx[2], idx[2], idx[1], idx[3]); };
   const leaves = (q, k, two) => { const M = new Mesh3(), rr = rng(seed + 5); C.forEach((c, i) => { const h = rr(), t = rr() * 4 | 0; if (h > q) return; const L = c[2] * k, up = v3((h - .5) * .8, 1, (rr() - .5) * .8).normalize(), b = c[0].clone().addScaledVector(c[1], -L * .32), f = up.clone().addScaledVector(c[1], -up.dot(c[1])).normalize(); card(M, b, c[1], f, L, L, t, c[3]); if (two) card(M, b, c[1].clone().add(v3(0, .12, 0)).normalize(), f.clone().cross(c[1]).addScaledVector(f, .35).normalize(), L * .95, L * .9, (t + 1) % 4, c[3]); }); return M.geo(); };
   const wood = l => { const M = new Mesh3(); tube(M, l ? P.filter((_, i) => i % 2 === 0 || i === N) : P, l ? R.filter((_, i) => i % 2 === 0 || i === N) : R, l ? 6 : 10, (q, t) => lerp(1, .5, smooth(.3, .75, t)), 0); for (const [p, rd, lv] of B) { if (l && lv) continue; tube(M, l ? [p[0], p[3], p[6]] : p, l ? [rd[0], rd[3], rd[6]] : rd, lv ? 3 : l ? 3 : 5, q => lv === 2 ? .8 : occ(q) * .8 + .1, .5); } return M.geo(); };
@@ -37,7 +38,8 @@ const NEEDLE = /* glsl */`${MOVE}void vert(inout vec3 P,inout vec3 N){vec3 O=iA.
 }`;
 const DITH = 'if(vF.x<.5)discard;', FADE = '-(1.-smoothstep(0.,.5,vF.x))*.62'; // 모양이 바뀌는 동안 솔잎은 가장자리부터 사그라들고 돋아난다
 export class Pines {
-  constructor(F, site, uWT, trunks) { this.F = F; this.uWT = uWT; this.group = new T.Group(); this.trunks = trunks; this.at = v3(1e9, 0, 0); this.dir = v3(0, 0, 0); this.V = Array.from({ length: NV }, (_, i) => pine(i + 1)); this.L = []; this.thin = 1; this.spots(site); }
+  static async make(F, site, uWT, trunks) { const V = []; for (let i = 0; i < NV; i++) { V.push(pine(i + 1)); await breath(); } return new Pines(F, site, uWT, trunks, V); }
+  constructor(F, site, uWT, trunks, V) { this.F = F; this.uWT = uWT; this.group = new T.Group(); this.trunks = trunks; this.at = v3(1e9, 0, 0); this.dir = v3(0, 0, 0); this.V = V; this.L = []; this.thin = 1; this.spots(site); }
   // 심을 자리: 엇갈린 모눈에서 나무 표시판이 있는 곳. 길에서 2m 넘게, 찻길에서 벗어나게
   spots(site) {
     const { F } = this, S = 3.5, D = []; for (let j = Math.floor(site.z0 / S); j * S < site.z1; j++) for (let i = Math.floor(site.x0 / S); i * S < site.x1; i++) {

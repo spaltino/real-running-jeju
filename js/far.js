@@ -1,13 +1,13 @@
 // 먼 땅: 밭과 숲, 단산, 산방산, 한라산, 바다 건너 마을과 포구, 가파도와 마라도. 그물과 나무 자리는 tools/place 가 실제 높이 자료로 구워 둔다
 import { T, U, Q, mat, cast, bin, tex, smooth, lerp } from './core.js';
-import { readMesh, SunMap, SUNMAP, sideLight, relight } from './islands.js';
+import { readMesh, farMesh, SunMap, SUNMAP, sideLight, relight } from './islands.js';
 // 아주 먼 것은 보이는 방향을 그대로 둔 채 4km 안쪽으로 당겨 그린다(깊이 숫자가 모자라지 않게). 공기는 진짜 거리(vW)로 계산한다. 둥근 지구 때문에 가라앉는 만큼도 뺀다
 export const FAR = 'vec3 farP(vec3 P){vec3 d=P-uCam;float l=length(d);return l>2600.?uCam+d*((2600.+1250.*(1.-exp(-(l-2600.)/4300.)))/l):P;}vec3 sink(vec3 P){vec2 d=P.xz-uCam.xz;P.y-=dot(d,d)*6.8e-8;return P;}';
 let atlas;
 export const quads = (ip, ik, n = ik.length) => { const g = new T.InstancedBufferGeometry(); g.setAttribute('position', new T.BufferAttribute(new Float32Array([-.5, 0, 0, .5, 0, 0, .5, 1, 0, -.5, 1, 0]), 3)); g.setAttribute('normal', new T.BufferAttribute(new Float32Array([0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0]), 3)); g.setIndex([0, 1, 2, 0, 2, 3]); g.setAttribute('iP', new T.InstancedBufferAttribute(ip, 4)); g.setAttribute('iK', new T.InstancedBufferAttribute(ik, 1)); g.instanceCount = n; return g; };
 // 나무 판: 잎마다의 방향과 그늘을 구워 둔 그림이라, 해를 옮기면 밝은 쪽이 따라 바뀐다
 export async function treeMat({ iso = null, isle = false } = {}) {
-  atlas ??= tex('assets/place/tree.webp?v=3', { repeat: false, aniso: 2 }); const uA = { value: await atlas };
+  atlas ??= tex(`assets/place/tree${Q.lo ? '_s' : ''}.webp?v=3`, { repeat: false, aniso: 2 }); const uA = { value: await atlas };
   return mat({
     name: isle ? 'isletree' : 'fartree', side: T.DoubleSide, uniforms: { uA, ...(iso || {}) }, vary: 'vec2 vU;flat vec2 vK;flat float vK2;vec3 vW;vec3 vR;vec3 vL;', vert: `${FAR}in vec4 iP;in float iK;
 void vert(inout vec3 P,inout vec3 N){vec3 o=(modelMatrix*vec4(iP.xyz,1.)).xyz;float k=length(modelMatrix[1].xyz),r=h21(iP.xz*.37),h=iP.w*k;vec3 V=uCam-o;V.y=0.;V=normalize(V);
@@ -25,7 +25,7 @@ Fd fieldAt(vec2 w){const float A=.42,S=58.;vec2 p=vec2(w.x*cos(A)-w.y*sin(A),w.x
 vec3 crop(vec2 id,vec2 w,float px){float r=h21(id+3.7),a=h21(id*1.7+11.)*3.14,v=h21(id+71.);vec3 c=r<.26?vec3(.088,.150,.030):r<.46?vec3(.052,.112,.024):r<.62?vec3(.130,.205,.038):r<.74?vec3(.080,.142,.050):r<.86?vec3(.098,.138,.032):r<.94?vec3(.092,.062,.040):vec3(.235,.200,.080);c*=.80+.4*v;
  vec2 q=vec2(w.x*cos(a)-w.y*sin(a),w.x*sin(a)+w.y*cos(a));float s=1.-smoothstep(.25,.8,px);c*=1.+(.42*sin(q.x*4.8+2.*vn(w*.1))*s)*step(.2,r);c*=.78+.44*vn(q*vec2(.09,.02)+v*50.);return c*mix(1.,.72+.56*vn(w*1.7),1.-smoothstep(.3,1.,px));}`;
 export async function makeFar(F) {
-  const g = new T.Group(), lo = Q.lo ? '_lo' : '', V = '?v=7', [bf, bs, bh, cv, tb] = await Promise.all([bin(`assets/place/far${lo}.bin${V}`), bin(`assets/place/sanbang${lo}.bin${V}`), bin('assets/place/halla.bin' + V), bin('assets/place/cover.bin' + V), bin('assets/place/trees.bin' + V)]);
+  const g = new T.Group(), lo = Q.lo ? '_lo' : '', V = '?v=7', [bf, bs, bh, cv, tb] = await Promise.all([bin(`assets/place/far${lo}.bin${V}`), farMesh(`assets/place/sanbang${lo}.bin?v=9`), bin('assets/place/halla.bin' + V), bin('assets/place/cover.bin' + V), bin('assets/place/trees.bin' + V)]);
   // 땅의 쓰임: 숲, 찻길까지 거리, 마을
   const TW = 768, TH = 1024, n = TW * TH, cb = new Uint8Array(cv), ct = new Uint8Array(n * 4); for (let c = 0; c < 3; c++) for (let j = 0, k = 0; j < TH; j++) { let p = 0; for (let i = 0; i < TW; i++, k++) { p = (p + cb[c * n + k]) & 255; ct[k * 4 + c] = p; } }
   const cT = new T.DataTexture(ct, TW, TH, T.RGBAFormat, T.UnsignedByteType); cT.minFilter = T.LinearMipmapLinearFilter; cT.magFilter = T.LinearFilter; cT.generateMipmaps = true; cT.anisotropy = 4; cT.needsUpdate = true; const uCv = { value: cT };
@@ -53,7 +53,7 @@ vec4 frag(){vec3 N=normalize(vN),p=vW;vec2 w=p.xz;float px=length(fwidth(w))*.7,
     const o = new T.Mesh(geo, m); o.frustumCulled = false; g.add(o); cast(o, false, false, true); }
   // 산방산: 그림자를 따로 한 장 떠서 골마다 그늘이 진다
   const SL = new T.Vector3(.5, .5, .5), sb = new SunMap(Q.lo ? 1024 : 2048, 820, new T.Vector3(0, 200, 0));
-  { const geo = readMesh(bs), m = mat({ ...base, name: 'sanbang', uniforms: { ...sb.u, uSunI: { value: SL } }, vary: 'vec3 vW;vec4 vC;vec3 vL;', vert: `${FAR}in vec4 col;void vert(inout vec3 P,inout vec3 N){vC=col;vL=position;vW=P;P=farP(P);}`, frag: `${SUNMAP}
+  { const geo = bs, m = mat({ ...base, name: 'sanbang', uniforms: { ...sb.u, uSunI: { value: SL } }, vary: 'vec3 vW;vec4 vC;vec3 vL;', vert: `${FAR}in vec4 col;void vert(inout vec3 P,inout vec3 N){vC=col;vL=position;vW=P;P=farP(P);}`, frag: `${SUNMAP}
 float col(vec3 p){float a=atan(p.z,p.x)*400.;vec2 q=vec2(a+14.*vn(vec2(a*.02,p.y*.012)),p.y);return vn(q*vec2(.11,.012))*.9+vn(q*vec2(.26,.03)+7.)*.6+vn(q*vec2(.6,.11)+3.)*.3-.9*exp(-sq((2.*vn(q*vec2(.045,.0055)+21.)-1.)/.13));}
 vec4 frag(){vec3 n0=normalize(vN),p=vL,N=n0;float a=vn3(p*vec3(.012,.006,.012)),b=vn3(p*.045),c=vn3(p*.16),st=1.-n0.y,h=col(p),e=2.5,ry=vC.z;vec3 t=normalize(vec3(-p.z,0.,p.x));float d=(col(p+t*e)-h)/e,du=(col(p+vec3(0,e,0))-h)/e;
  float s1=vn(vec2(p.y*.085+4.*a,2.)),up=smoothstep(.42,.62,n0.y+.45*(b-.5));vec3 al=mix(vec3(.150,.138,.120),vec3(.395,.365,.312),clamp(.50+(h-.8)*.55+(s1-.5)*.35,0.,1.));al=mix(al,vec3(.310,.225,.140),smoothstep(.58,.8,vn3(p*vec3(.03,.008,.03)+5.))*.5);al=mix(al,vec3(.105,.105,.095),smoothstep(.55,.75,vn3(p*vec3(.05,.009,.05)+15.))*.6);al*=mix(.42,1.05,smoothstep(.15,.62,vC.y));

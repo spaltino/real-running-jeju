@@ -1,5 +1,5 @@
 // 초가을 사계리의 풀과 나무: 바람에 눕는 긴 풀, 억새, 잎 넓은 풀과 바닷가 덤불, 들꽃, 밭의 채소, 곰솔
-import { T, U, Q, mat, cast, CAST, rng, clamp, lerp, smooth, tex } from './core.js';
+import { T, U, Q, mat, cast, CAST, rng, clamp, breath, lerp, smooth, tex } from './core.js';
 import { ST } from './stages.js';
 import { Site, Field, View, Planter, hash, noise, fbm2 } from './scatter.js';
 import { PV, PF, GC, Wind } from './plantlight.js';
@@ -121,8 +121,8 @@ const PLUMEA = `uniform sampler2D uPT;float alpha(){return vU.y<0.?1.:texture(uP
 `; // 털은 가장자리가 부드럽게 비치도록 구멍을 반투명에 가깝게 뚫는다
 const VARY = 'vec3 vC;vec3 vS;vec3 vA;vec3 vI;vec2 vU;', VARL = 'vec3 vS;vec3 vA;vec3 vTa;vec3 vI;vec2 vU;float vGl;', VARP = 'vec3 vS;vec3 vA;vec3 vTa;vec3 vI;vec2 vU;', VARC = 'float vTop;vec3 vM;vec4 vS3;vec4 vG;vec3 vS;vec3 vA;vec3 vTa;vec3 vI;vec2 vU;';
 // 카드에 쓸 풀 그림 네 칸을 그린다. 멀리서 작아져도 풀이 성겨 보이지 않게, 작은 그림(밉맵)마다 채워진 넓이를 맞춘다
-function grassTex(W = 1024, H = 256, n = 4) {
-  const R = rng(77), w = W / n, D = new Float32Array(W * H * 4); for (let k = 0; k < n; k++) for (let b = 0; b < 72; b++) {
+async function grassTex(W = 1024, H = 256, n = 4) {
+  const R = rng(77), w = W / n, D = new Float32Array(W * H * 4); for (let k = 0; k < n; k++) for (let b = 0; b < 72; b++) { await breath();
     const g = R(), x0 = .5 + (R() - .5) * .62, dir = (x0 - .5) * 1.1 + (R() - .5) * .9, len = (.55 + .45 * R()) * (b < 12 ? .8 : 1), bend = dir * (.35 + .75 * R()), dr = R(), sag = Math.abs(bend) * .55, wd = (.0040 + .0050 * R()) * w * (.8 + .4 * len), nx = R() * 2 - 1, N = 260;
     for (let i = 0; i <= N; i++) { const t = i / N, px = clamp((x0 + (dir * .18 * t + bend * .42 * t * t)), .012, .988) * w, py = (len * t * (1 - sag * .45 * t * t)) * (H - 3), r = wd * (t < .25 ? .75 + t : 1 - ((t - .25) / .75) ** 2.4) + .35; for (let y = Math.max(0, Math.floor(py - r - 1)); y <= Math.min(H - 1, Math.ceil(py + r + 1)); y++) for (let x = Math.floor(px - r - 1); x <= Math.ceil(px + r + 1); x++) { if (x < 1 || x >= w - 1) continue; const d = Math.hypot(x + .5 - px, y + .5 - py), a = clamp(r - d + .5, 0, 1); if (a <= 0) continue; const o = (y * W + k * w + x) * 4, u = (x + .5 - px) / Math.max(r, .5), v = [g, t, clamp(.5 + .30 * nx + .28 * u, 0, 1), 1]; for (let c = 0; c < 4; c++) D[o + c] = D[o + c] * (1 - a) + v[c] * a; } } }
   return mips(D, W, H, true);
@@ -177,9 +177,9 @@ void vert(inout vec3 P,inout vec3 N){float seed=iA.w;vec3 O=iA.xyz;float D=dista
 }`;
 const PLANTA = `uniform sampler2D uPT;float alpha(){return vU.x<0.?1.:texture(uPT,vU).a*1.1;}`, PLANTF = /* glsl */`${PF}uniform vec4 uTy;vec4 frag(){vec3 c=vU.x<0.?vec3(.13,.13,.045):texture(uPT,vU).rgb,N=normalize(vN);if(clay())c=vec3(.40,.37,.34);else c*=vTa;return vec4(leafLit(c,N,vS,vA,vGl,uTy.w)+vI,1.);}`;
 export async function makeFlora(F) {
-  const group = new T.Group(), site = new Site(F), P = new Planter(), wind = new Wind(), trunks = [], add = (geo, m, order = 0) => { const o = new T.Mesh(geo, m); o.frustumCulled = false; o.renderOrder = order; group.add(o); return o; };
+  const group = new T.Group(), site = await new Site(F).fill(), P = new Planter(), wind = new Wind(), trunks = [], add = (geo, m, order = 0) => { const o = new T.Mesh(geo, m); o.frustumCulled = false; o.renderOrder = order; group.add(o); return o; };
   const caster = (v, m, a, b, c) => { const o = new T.Mesh(v.g, m); o.frustumCulled = false; o.updateMatrixWorld(); return cast(o, a, b, c); };
-  const nrm = new T.Vector3(), V = (...a) => ({ value: new T.Vector4(...a) }), V2 = (...a) => ({ value: new T.Vector2(...a) }), uWT = wind.u, uGT = { value: grassTex() };
+  const nrm = new T.Vector3(), V = (...a) => ({ value: new T.Vector4(...a) }), V2 = (...a) => ({ value: new T.Vector2(...a) }), uWT = wind.u, uGT = { value: await grassTex() };
   // ---- 풀밭의 겉모양: 그 자리에 자랄 풀의 높이(m), 빽빽함, 금빛, 마른 정도, 밝기 ----
   const G = { h: 0, den: 0, gold: 0, dry: 0, val: 0 }, grassAt = (x, z) => {
     const m = site.at(x, z), n0 = noise(x * 1.9, z * 1.9, 3), n1 = noise(x * .62, z * .62, 5), n2 = fbm2(x * .17, z * .17, 7), n3 = noise(x * .06, z * .06, 8), e = Math.abs(m.dp) - m.w, sea = m.dp > 0, re = Math.abs(m.dr) - F.rw;
@@ -211,7 +211,7 @@ export async function makeFlora(F) {
   const vF = P.add(new View(far, cards(2, 1), { r0: 0, r1: KF[3], max: 26000, hgt: .8, keep: kp(KF) })); add(vF.g, mF, 8);
   const vS = P.add(new View(tuft, cards(2, 2), { r1: lo ? 7 : 13, max: 14000, light: true, hgt: .7, ahead: lo ? 6 : 8, keep: () => .5 })); caster(vS, mS, true, false, false);
   // ---- 억새 ----
-  const uPT = { value: await tex('assets/flora/plants.webp', { srgb: true, repeat: false, flip: true }) }, PQ = {};
+  const uPT = { value: await tex(`assets/flora/plants${lo ? '_s' : ''}.webp`, { srgb: true, repeat: false, flip: true }) }, PQ = {};
   const reed = new Field({ T: 4, den: lo ? 1.1 : 1.9, keep: 1500, gen(x, z, k, put, r1, r2) {
     const m = site.at(x, z); if (m.tall < .12 || m.path > .12 || m.road > .1) return; const n = noise(x * .42, z * .42, 61), cl = smooth(.30, .62, n * .55 + m.tall * .5); if (r1 > cl) return; const sea = m.dp > 0, y = F.height(x, z); let h = (1.12 + .62 * r2) * (.72 + .36 * m.tall) * (.80 + .3 * n) * smooth(-.6, 1.6, Math.abs(m.dp) - m.w);
     if (sea) { F.path(m.sp, PQ); h = Math.min(h * .84, PQ.y + 1.28 - y); if (h < .6 || m.dp < m.w + 1.6 || m.rock > .5) return; } // 바다 쪽 억새는 눈높이보다 낮게: 형제섬을 가리지 않는다
@@ -239,7 +239,7 @@ export async function makeFlora(F) {
   const rows = new Field({ T: 14, den: lo ? 1.2 : 2.4, keep: 700, gen(x, z, k, put, r1, r2) { const m = site.at(x, z); if (!cropOk(m)) return; const v = cropV(m), vis = m.vis, [X, Z] = rowAt(x, z, m); put(X, F.height(X, Z), Z, r1 * 511 + r2 * 97 + k * 31, [(.20 + .10 * v + .06 * r2) / 1.6, .0, .12 + .25 * r2, k, .5, .5, vis, .0 + .22 * v, .5, .5, 0, .1]); } }), KW = lo ? [40, 1.1, 120, 150] : [52, 1.15, 190, 225];
   add(P.add(new View(rows, cards(1, 1), { r0: 0, r1: KW[3], max: 14000, hgt: .5, keep: kp(KW) })).g, cm('cropC', KW, lo ? [16, 26] : [36, 50], [2.3, 1., .04, .5], .38, 'smoothstep(uI.x,uI.y,D)'), 8);
   // ---- 곰솔 ----
-  const pines = await new Pines(F, site, uWT, trunks).load(); group.add(pines.group);
+  const pines = await (await Pines.make(F, site, uWT, trunks)).load(); group.add(pines.group);
   const dbg = Q.arg.get('fdbg'), off = (Q.arg.get('foff') || '').split(',').filter(Boolean); let fr = 0; if (off.length) { group.traverse(o => { if (o.isMesh && off.some(n => o.material.name.startsWith(n))) o.visible = false; }); if (off.includes('shadow')) CAST.children.filter(o => o.userData.of && /^(grass|reed|plume|dock|ramie|fern|shrub|needle|bark)/.test(o.userData.of.material.name)).forEach(o => CAST.remove(o)); }
   // 느린 기계에서 풀을 줄인다. k = 남길 비율. 돌려주는 함수를 부르면 되돌린다
   const thin = (k = .6) => { const set = x => { for (const v of P.v) if (v.f === tuft || v.f === mid || v.f === far || v.f === reed) v.thin = x; P.at.x = 1e9; }; set(k); return () => set(1); };

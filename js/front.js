@@ -7,9 +7,10 @@ export const $ = (h, p) => { const t = document.createElement('template'); t.inn
 export function titleOf(root) {
   const e = $(`<section class="title"><div class="bg"></div><header><p class="eye"></p><h1><span>렛츠러닝</span> <span>제주</span></h1><p class="best"></p></header>
       <div class="cs" role="group" aria-label="코스 고르기">${STAGES.map(s => `<button data-a="stage" data-i="${s.id}" aria-pressed="${s === ST}" style="--acc:${s.acc}"><b>${s.name}</b><small>${s.sub}</small></button>`).join('')}</div><nav><button class="go" data-a="start">달리기</button><button class="sub" data-a="how">조작법</button></nav></section>`, root);
-  // 고른 코스의 풍경 사진으로 바꾼다. 새 사진이 다 온 다음에 겹쳐 띄워 화면이 비지 않는다. 나머지 사진은 첫 사진이 뜬 뒤에 받는다
+  // 고른 코스의 풍경 사진으로 바꾼다. 새 사진이 다 온 다음에 겹쳐 띄워 화면이 비지 않는다. 다른 코스의 사진은 그 단추에 손이 닿을 때 받는다
   const bg = e.querySelector('.bg'), P = {}, load = i => P[i] ??= (() => { const p = $(`<picture><source media="(orientation:portrait)" srcset="assets/title/tall${i}.webp"><img src="assets/title/wide${i}.webp" alt="${STAGES[i].alt}" draggable="false"></picture>`), im = p.lastElementChild; p.ok = im.decode().catch(() => { }); bg.append(p); return p; })();
-  let now = -1; const pic = id => { now = id; const p = load(id); p.ok.then(() => { if (now !== id) return; for (const k in P) P[k].classList.toggle('on', +k === id); STAGES.forEach((_, i) => load(i)); }); };
+  let now = -1; const pic = id => { now = id; const p = load(id); p.ok.then(() => { if (now !== id) return; for (const k in P) P[k].classList.toggle('on', +k === id); }); };
+  e.querySelector('.cs').addEventListener('pointerover', x => { const b = x.target.closest('button'); if (b) load(+b.dataset.i); });
   // 고른 코스의 설명을 보여 준다
   e.show = id => { const s = STAGES[id]; e.querySelector('.eye').textContent = s.eye + (s.real ? ` · ${s.real} 코스를 ${s.len}로` : ''); e.querySelectorAll('.cs button').forEach(b => b.setAttribute('aria-pressed', +b.dataset.i === id)); e.querySelector('.best').textContent = e.mem?.id === id ? e.mem.s : bestOf(id); pic(id); }; e.show(ST.id);
   return e;

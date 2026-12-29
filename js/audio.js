@@ -1,15 +1,15 @@
 // 소리: 녹음 파일 없이 그 자리에서 만든다. 파도, 바람, 발소리, 숨, 새, 감귤
 import { ST } from './stages.js';
 import { U, clamp, lerp } from './core.js';
+import { noise } from './unpack.js';
 export class Sound {
-  constructor(F) { this.F = F; this.on = true; this.voice = { f: 1, r: 1 }; /* 숨소리 높이와 빠르기(js/cast.js) */ this.ph = 0; this.birdT = 4; }
+  constructor(F, N) { this.F = F; this.N = N; /* 미리 만들어 둔 잡음(js/unpack.js 의 noise) */ this.on = true; this.voice = { f: 1, r: 1 }; /* 숨소리 높이와 빠르기(js/cast.js) */ this.ph = 0; this.birdT = 4; }
   // 브라우저는 손을 댄 뒤에만 소리를 허락한다
   start() {
-    if (this.x) { this.x.resume?.(); return; } const X = window.AudioContext || window.webkitAudioContext; if (!X) return; const x = this.x = new X(), n = x.sampleRate * 4, mk = f => { const b = x.createBuffer(2, n, x.sampleRate); for (let c = 0; c < 2; c++) f(b.getChannelData(c)); for (let c = 0; c < 2; c++) { const d = b.getChannelData(c), m = 4000; for (let i = 0; i < m; i++) { const t = i / m; d[i] = d[i] * Math.sqrt(t) + d[n - m + i] * Math.sqrt(1 - t); } } return b; };
-    this.white = mk(d => { for (let i = 0; i < n; i++) d[i] = Math.random() * 2 - 1; }); this.pink = mk(d => { let a = 0, b = 0, c = 0; for (let i = 0; i < n; i++) { const w = Math.random() * 2 - 1; a = .99765 * a + w * .099; b = .963 * b + w * .2965; c = .57 * c + w * 1.0527; d[i] = (a + b + c + w * .1848) * .18; } });
+    if (this.x) { this.x.resume?.(); return; } const X = window.AudioContext || window.webkitAudioContext; if (!X) return; const x = this.x = new X(), Z = this.N || noise(), mk = a => { const b = x.createBuffer(2, a[0].length, 48000); a.forEach((d, c) => b.copyToChannel(d, c)); return b; }; this.N = null; this.white = mk(Z.white); this.pink = mk(Z.pink);
     this.out = x.createGain(); this.out.gain.value = 0; const cp = x.createDynamicsCompressor(); cp.threshold.value = -16; cp.ratio.value = 4; this.out.connect(cp).connect(x.destination); this.mute(!this.on);
     // 짧은 울림(열린 바닷가라 아주 옅게)
-    const ir = x.createBuffer(2, x.sampleRate * 1.6 | 0, x.sampleRate); for (let c = 0; c < 2; c++) { const d = ir.getChannelData(c); for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / d.length, 3.2); } this.rv = x.createConvolver(); this.rv.buffer = ir; const rg = x.createGain(); rg.gain.value = .5; this.rv.connect(rg).connect(this.out);
+    const ir = mk(Z.ir); this.rv = x.createConvolver(); this.rv.buffer = ir; const rg = x.createGain(); rg.gain.value = .5; this.rv.connect(rg).connect(this.out);
     const loop = (b, type, f, q, off = 0) => { const s = x.createBufferSource(), l = x.createBiquadFilter(), g = x.createGain(), p = x.createStereoPanner(); s.buffer = b; s.loop = true; l.type = type; l.frequency.value = f; l.Q.value = q; g.gain.value = 0; s.connect(l).connect(g).connect(p).connect(this.out); s.start(0, off); return { l, g, p, s }; };
     this.sea = [loop(this.pink, 'lowpass', 420, .4), loop(this.pink, 'bandpass', 900, .35, 1.3), loop(this.white, 'highpass', 2600, .3, 2.1)]; this.wind = [loop(this.pink, 'bandpass', 320, .7, .7), loop(this.pink, 'bandpass', 760, 1.6, 2.6)]; this.rush = loop(this.white, 'bandpass', 1500, .5, 1.9); this.breathN = loop(this.white, 'bandpass', 1300, 1.1, .4); this.breathN.p.pan.value = 0;
   }

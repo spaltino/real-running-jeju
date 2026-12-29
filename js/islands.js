@@ -1,5 +1,5 @@
 // 형제섬. 윤곽은 사용자가 준 사진 그대로(왼쪽 낮은 섬과 뾰족바위, 오른쪽 큰 바위), 그물은 tools/place/isle.cpp 가 미리 구워 둔다
-import { T, U, Q, mat, bin, smooth, lerp } from './core.js';
+import { T, U, Q, mat, bin, pack, smooth, lerp } from './core.js';
 import { treeMat, quads } from './far.js';
 // 구운 그물 읽기: 자리 u16(축별 차이), 방향 i8, 색 u8(하늘 보임, 파임, 덤, 덤), 번호 차이
 export function readMesh(b) {
@@ -9,6 +9,8 @@ export function readMesh(b) {
   let v = 0; for (let k = 0; k < ni; k++) { const z = B[o + k] | B[o + ni + k] << 8 | B[o + 2 * ni + k] << 16; v += (z >>> 1) ^ -(z & 1); I[k] = v; }
   const g = new T.BufferGeometry(); g.setAttribute('position', new T.BufferAttribute(P, 3)); g.setAttribute('normal', new T.BufferAttribute(N, 4, true)); g.setAttribute('col', new T.BufferAttribute(C, 4, true)); g.setIndex(new T.BufferAttribute(I, 1)); g.computeBoundingSphere(); g.computeBoundingBox(); return g;
 }
+// 더 줄인 그물(tools/pack/far.cpp). 뒤에서 풀어 온다
+export const farMesh = async url => { const { P, N, C, ix } = await pack(url, 'mesh'), g = new T.BufferGeometry(); g.setAttribute('position', new T.BufferAttribute(P, 3)); g.setAttribute('normal', new T.BufferAttribute(N, 4, true)); g.setAttribute('col', new T.BufferAttribute(C, 4, true)); g.setIndex(new T.BufferAttribute(ix, 1)); g.computeBoundingSphere(); g.computeBoundingBox(); return g; };
 // 섬과 산에만 쓰는 그림자 한 장: 해나 섬이 움직였을 때만 다시 그린다(무대의 그림자는 320m 까지만 닿는다)
 export class SunMap {
   constructor(n, r, at) { this.n = n; this.r = r; this.at = at; const rt = this.rt = new T.WebGLRenderTarget(n, n), d = rt.depthTexture = new T.DepthTexture(n, n, T.UnsignedIntType); d.compareFunction = T.LessEqualCompare; d.minFilter = d.magFilter = T.LinearFilter; this.c = new T.OrthographicCamera(-r, r, r, -r, 1, r * 4); this.S = new T.Scene(); this.S.matrixWorldAutoUpdate = false; this.L = new T.Vector3(); this.rot = 1e9; this.u = { uIS: { value: d }, uIM: { value: new T.Matrix4() } }; this.v = new T.Vector3(); this.B = new T.Matrix4().set(.5, 0, 0, .5, 0, .5, 0, .5, 0, 0, .5, .5, 0, 0, 0, 1); }
@@ -21,7 +23,7 @@ export const SUNMAP = 'uniform sampler2DShadow uIS;uniform mat4 uIM;float sunMap
 export function sideLight(o, cam, x, z, A = 52) { const L = U.uSun.value, b = Math.atan2(cam.position.x - x, -(cam.position.z - z)), a = Math.atan2(L.x, -L.z), d = Math.atan2(Math.sin(a - b), Math.cos(a - b)), q = Math.abs(d) * 57.29578, w = q < A ? q : q < 158 ? A + (q - A) * .16 : lerp(A + (158 - A) * .16, 180, (q - 158) / 22), r = b + Math.sign(d) * w / 57.29578, h = Math.hypot(L.x, L.z); o.set(Math.sin(r) * h, L.y, -Math.cos(r) * h); }
 export const relight = m => { m.fragmentShader = m.fragmentShader.replace('L=uSun,H=', 'L=uSunI,H=').replace('uniform vec4 uWind', 'uniform vec3 uSunI;uniform vec4 uWind'); return m; };
 export async function makeIslands(F) {
-  const g = new T.Group(), [b, tb] = await Promise.all([bin(`assets/place/isle${Q.lo ? '_lo' : ''}.bin?v=6`), bin('assets/place/isle_tree.bin?v=6')]), geo = readMesh(b);
+  const g = new T.Group(), [geo, tb] = await Promise.all([farMesh(`assets/place/isle${Q.lo ? '_lo' : ''}.bin?v=9`), bin('assets/place/isle_tree.bin?v=6')]);
   // 자리: 사진처럼 또렷하게 보이도록 더 앞으로 당기고 키웠다. 달리는 동안 섬이 보는 쪽으로 천천히 함께 돌아(실제 시차의 일부만 남긴다) 왼쪽 낮은 섬, 오른쪽 큰 바위의 순서가 끝까지 지켜진다
   const isl = { x: 766, z: -1157, rot: F.isl.rot, k: 1.6 }, sm = new SunMap(Q.lo ? 1024 : 2048, 400, new T.Vector3(10, 15, 0));
   const IL = new T.Vector3(.5, .5, .5);

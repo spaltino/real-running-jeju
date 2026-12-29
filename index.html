@@ -9,7 +9,8 @@
 </head><body><canvas id="c"></canvas><div id="ui"></div><script>
 // 오래된 브라우저에서도 읽히는 말로만 쓴다: 열 수 없으면 검은 화면 대신 까닭을 보여 준다
 var failed = 0; function fail(a, b) { if (failed) return; failed = 1; var d = document.createElement('div'), h = document.createElement('h1'), p = document.createElement('p'), k = document.createElement('button'); d.className = 'fail'; h.textContent = a; p.textContent = b; k.textContent = '다시 불러오기'; k.className = 'go'; k.onclick = function () { location.reload(); }; d.appendChild(h); d.appendChild(p); d.appendChild(k); document.body.appendChild(d); }
-(function () { var ok = false; try { var c = document.createElement('canvas'), g = c.getContext('webgl2'); ok = !!g; var x = g && g.getExtension('WEBGL_lose_context'); if (x) x.loseContext(); } catch (e) { }
+// 3D 를 시험 삼아 켰다가 끄지 않는다: 어떤 윈도우 그래픽에서는 끄는 순간 크롬의 그래픽 프로그램이 함께 꺼진다. 실제로 켜 보는 것은 달리기를 누른 뒤(js/core.js)
+(function () { var ok = !!window.WebGL2RenderingContext;
   if (!ok) fail('이 브라우저에서는 열 수 없어요', '3D 그래픽(WebGL2)이 필요합니다. 최신 크롬이나 사파리로 열어 주세요. 이미 최신이라면 설정에서 그래픽 가속을 켜 주세요.');
   else if (!window.DecompressionStream || !(window.HTMLScriptElement && HTMLScriptElement.supports && HTMLScriptElement.supports('importmap'))) fail('브라우저가 오래됐어요', '크롬이나 사파리를 최신으로 올린 뒤 다시 열어 주세요. 아이폰은 iOS 16.4부터 됩니다.'); })();
 </script><noscript><div class="fail"><h1>자바스크립트가 꺼져 있어요</h1><p>켠 뒤에 다시 열어 주세요.</p></div></noscript>

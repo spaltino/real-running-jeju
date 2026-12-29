@@ -1,5 +1,5 @@
 // 바다: 바람이 만드는 파도를 크기별로 나눠 계산하고(푸리에 변환, GPU), 물가에서는 바위에 부서지는 흰 파도를 얹는다
-import { T, U, Q, mat, clamp, smooth, rng } from './core.js';
+import { T, U, Q, mat, clamp, breath, smooth, rng } from './core.js';
 import { TILE } from './clouds.js';
 import { ST } from './stages.js';
 import { FullScreenQuad } from '../vendor/postprocessing/Pass.js';
@@ -59,13 +59,13 @@ function edt(f, w, h) { // 제곱 거리 변환(f 에는 시작값의 제곱)
 }
 function blur(a, w, h, r, n = 3) { const b = new Float32Array(a.length), k = 1 / (2 * r + 1), at = (i, m) => i < 0 ? 0 : i >= m ? m - 1 : i; for (; n--;) { for (let y = 0; y < h; y++) { let s = 0; const o = y * w; for (let i = -r; i <= r; i++) s += a[o + at(i, w)]; for (let x = 0; x < w; x++) { b[o + x] = s * k; s += a[o + at(x + r + 1, w)] - a[o + at(x - r, w)]; } } for (let x = 0; x < w; x++) { let s = 0; for (let i = -r; i <= r; i++) s += b[at(i, h) * w + x]; for (let y = 0; y < h; y++) { a[y * w + x] = s * k; s += b[at(y + r + 1, h) * w + x] - b[at(y - r, h) * w + x]; } } } return a; }
 const IN = 160, IC = ST.id === 2 ? 4.5 : 3; // 형제섬 둘레: 160칸, 3m
-function shoreMap(F) {
+async function shoreMap(F) {
   const mc = F.J.mc * (lo ? 2 : 1), w = Math.floor(F.J.mw * F.J.mc / mc), h = Math.floor(F.J.mh * F.J.mc / mc), n = w * h, H = new Float32Array(n), D = new Float32Array(n), W = new Float32Array(n);
-  for (let j = 0, k = 0; j < h; j++) for (let i = 0; i < w; i++, k++) { const x = F.x0 + i * mc, z = F.z0 + j * mc; H[k] = F.height(x, z); W[k] = H[k] < 0 ? 1 : 0; }
+  for (let j = 0, k = 0; j < h; j++, j % 8 || await breath()) for (let i = 0; i < w; i++, k++) { const x = F.x0 + i * mc, z = F.z0 + j * mc; H[k] = F.height(x, z); W[k] = H[k] < 0 ? 1 : 0; }
   const seed = (H, w, h, c) => { const D = new Float32Array(w * h).fill(1e12); for (let j = 1; j < h - 1; j++) for (let i = 1; i < w - 1; i++) { const k = j * w + i, a = H[k]; if (a * H[k + 1] > 0 && a * H[k - 1] > 0 && a * H[k + w] > 0 && a * H[k - w] > 0) continue; const g = Math.hypot(H[k + 1] - H[k - 1], H[k + w] - H[k - w]) / 2; D[k] = Math.min(1, Math.abs(a) / Math.max(g, 1e-3)) ** 2; } edt(D, w, h); for (let k = 0; k < D.length; k++) D[k] = Math.min(200, Math.sqrt(D[k]) * c) * (H[k] < 0 ? 1 : -1); return D; };
-  D.set(seed(H, w, h, mc)); const S = new Float32Array(n); for (let k = 0; k < n; k++) S[k] = clamp(D[k], -14, 90); blur(S, w, h, Math.round(4 / mc)); blur(W, w, h, Math.round(8 / mc));
+  await breath(); D.set(seed(H, w, h, mc)); await breath(); const S = new Float32Array(n); for (let k = 0; k < n; k++) S[k] = clamp(D[k], -14, 90); await breath(); blur(S, w, h, Math.round(4 / mc)); await breath(); blur(W, w, h, Math.round(8 / mc));
   const th = h + IN, A = new Uint16Array(w * th * 4), hf = T.DataUtils.toHalfFloat, ex = Math.round(18 / mc), ez = Math.round(13 / mc);
-  for (let j = 0, k = 0; j < h; j++) for (let i = 0; i < w; i++, k++) { const d = D[k], s = S[k] + (d - S[k]) * smooth(7, 1, d), q = Math.min(h - 1, j + ez) * w + Math.min(w - 1, i + ex), e = clamp(.22 + 1.0 * smooth(.45, .95, W[q]), 0, 1), o = k * 4; A[o] = hf(d); A[o + 1] = hf(s); A[o + 2] = hf(e); A[o + 3] = hf(H[k]); }
+  for (let j = 0, k = 0; j < h; j++, j % 8 || await breath()) for (let i = 0; i < w; i++, k++) { const d = D[k], s = S[k] + (d - S[k]) * smooth(7, 1, d), q = Math.min(h - 1, j + ez) * w + Math.min(w - 1, i + ex), e = clamp(.22 + 1.0 * smooth(.45, .95, W[q]), 0, 1), o = k * 4; A[o] = hf(d); A[o + 1] = hf(s); A[o + 2] = hf(e); A[o + 3] = hf(H[k]); }
   for (let k = n; k < w * th; k++) { const o = k * 4; A[o] = A[o + 1] = hf(90); A[o + 2] = hf(1); A[o + 3] = hf(-20); }
   const t = new T.DataTexture(A, w, th, T.RGBAFormat, HF); t.minFilter = t.magFilter = T.LinearFilter; t.needsUpdate = true;
   const at = (a, x, z) => a[clamp(Math.round((z - F.z0) / mc), 0, h - 1) * w + clamp(Math.round((x - F.x0) / mc), 0, w - 1)];
@@ -105,7 +105,7 @@ vec4 surf(float g,vec2 q,float e){float p=g/${SURF.L.toFixed(1)}+uT/${SURF.T.toF
 vec3 calm(float d){d=max(d,0.);return vec3(clamp(d*.16,.06,1.),clamp(.12+d*.42,0.,1.),clamp(.30+d*1.3,0.,1.));}
 `;
 export async function makeSea(F, stage) {
-  const R = stage.R, W = new Waves(R), M = shoreMap(F), rt0 = R.getRenderTarget();
+  const R = stage.R, W = new Waves(R), M = await shoreMap(F), rt0 = R.getRenderTarget();
   const foam = new T.WebGLRenderTarget(lo ? 512 : 1024, lo ? 512 : 1024, { depthBuffer: false, wrapS: T.RepeatWrapping, wrapT: T.RepeatWrapping, minFilter: T.LinearMipmapLinearFilter, magFilter: T.LinearFilter, generateMipmaps: true }); foam.texture.anisotropy = 2; R.setRenderTarget(foam); quad(FOAM).render(R); R.setRenderTarget(rt0);
   const u = { uSh: v(M.t), uSg: v(new T.Vector4(F.x0, F.z0, M.mc, M.h)), uIs: v(new T.Vector4(0, 0, 1, 0)), uA0: v(null), uA1: v(null), uB1: v(null), uFo: v(foam.texture), uGr: v(new T.Vector4(0, 1, 3, 0)) }; if (!lo) Object.assign(u, { uB0: v(null), uC1: v(null) });
   // 카메라를 둘러싼 부채꼴 그물. 가까울수록 촘촘하고 수평선까지 닿는다
