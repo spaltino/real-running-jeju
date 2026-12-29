@@ -1,0 +1,119 @@
+// 공통 바탕: 모든 재질이 같은 해, 같은 하늘빛, 같은 그림자, 같은 공기를 쓰도록 묶는다
+import * as T from 'three';
+import { CLOUD, CLU } from './clouds.js';
+export { T };
+const q = new URLSearchParams(location.search), phone = /iPhone|iPad|Android|Mobile/i.test(navigator.userAgent) || (navigator.maxTouchPoints > 1 && /Mac/.test(navigator.userAgent));
+// 화질: hi = 컴퓨터, lo = 휴대폰. 주소에 ?q=lo 를 붙이면 컴퓨터에서도 휴대폰 화질을 볼 수 있다
+export const Q = { lo: (q.get('q') || (phone ? 'lo' : 'hi')) === 'lo', phone, arg: q };
+const v = x => ({ value: x });
+// 잡음 재료: 칸마다 난수를 담은 그림. 화소마다 난수를 여덟 번씩 셈하는 대신 그림을 한 번 읽는다(먼 섬과 산, 바위 색이 이것으로 훨씬 가벼워졌다)
+const noiseTex = () => { let s = 7; const r = () => { s = Math.imul(s ^ s >>> 15, 0x2c1b3c6d) + 0x9e3779b9 | 0; let t = Math.imul(s ^ s >>> 13, 0x297a2d39); return (t ^ t >>> 16) >>> 0; }, fill = n => { const a = new Uint32Array(n); for (let i = 0; i < n; i++) a[i] = r(); return new Uint8Array(a.buffer); }, set = t => { t.minFilter = t.magFilter = T.LinearFilter; t.wrapS = t.wrapT = t.wrapR = T.RepeatWrapping; t.needsUpdate = true; return t; }; return [set(new T.DataTexture(fill(65536), 256, 256)), set(new T.Data3DTexture(fill(262144), 64, 64, 64))]; }, [N2, N3] = noiseTex();
+CLU.uCl.value ??= new T.Vector4(.22, 12000, 9000, 0); // yz: 여러 자리를 견주어 고른 하늘. 첫 화면부터 결과까지 둥근 뭉게구름이 산과 섬 위에 놓인다
+export const U = {
+  ...CLU,
+  uT: v(0), uDt: v(1 / 60), uCam: v(new T.Vector3()), uRes: v(new T.Vector2(1, 1)),
+  uSun: v(new T.Vector3(.5, .5, .5).normalize()), uSunC: v(new T.Color(9, 8, 7)), // 해 방향, 땅에 닿는 햇빛 세기(대기를 지난 뒤)
+  uSH: v(Array.from({ length: 9 }, () => new T.Vector3())), uSky: v(null), // 하늘빛(구면조화), 하늘 그림(LUT)
+  uS0: v(null), uS1: v(null), uS2: v(null), uSM: v([new T.Matrix4(), new T.Matrix4(), new T.Matrix4()]), uSTx: v(new T.Vector3()), uSOn: v(1),
+  uWind: v(new T.Vector4(-.80, -.60, 1, 0)), // xy = 바람이 부는 쪽(xz), z = 세기(0~2), w = 바람 위상(바람 세기를 시간에 따라 더한 값)
+  uFog: v(new T.Vector4(2.2e-5, 1, 0, 0)), // x = 안개 짙기(1/m), y = 푸른 공기 배율
+  uN2: v(N2), uN3: v(N3),
+  uClay: v(-1), // 이 가로 화소보다 왼쪽은 색 없는 점토 화면으로 그린다(영상의 왼쪽 화면). -1 = 끔
+  uRun: v(new T.Vector4(0, -99, 0, .45)), // 달리는 사람 발밑 위치와 풀을 밀치는 반지름
+  uH: v(null), uMA: v(null), uMB: v(null), uMC: v(null), uHG: v(new T.Vector4(0, 0, 1, 1)), uMG: v(new T.Vector4(0, 0, 1, 1)), // 지형 높이와 표시판. G = (x0, z0, 칸 크기, 0)
+};
+// 모든 셰이더 앞에 붙는 함수들
+export const GLSL = /* glsl */`
+precision highp float;precision highp int;precision highp sampler2D;precision highp sampler2DShadow;precision highp sampler2DArray;precision highp sampler3D;
+#define PI 3.14159265
+uniform float uT,uClay,uSOn,uDt;uniform vec3 uCam,uSun,uSunC,uSTx;uniform vec2 uRes;uniform vec3 uSH[9];uniform sampler3D uN3;uniform sampler2D uN2,uSky,uH,uMA,uMB,uMC;uniform sampler2DShadow uS0,uS1,uS2;uniform mat4 uSM[3];uniform vec4 uWind,uFog,uRun,uHG,uMG;
+float h11(float p){p=fract(p*.1031);p*=p+33.33;p*=p+p;return fract(p);}
+float h21(vec2 p){vec3 q=fract(vec3(p.xyx)*.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}
+vec2 h22(vec2 p){vec3 q=fract(vec3(p.xyx)*vec3(.1031,.1030,.0973));q+=dot(q,q.yzx+33.33);return fract((q.xx+q.yz)*q.zy);}
+float h31(vec3 p){p=fract(p*.1031);p+=dot(p,p.zyx+31.32);return fract((p.x+p.y)*p.z);}
+float ign(vec2 p){return fract(52.9829189*fract(dot(p,vec2(.06711056,.00583715))));}
+float vn(vec2 p){vec2 i=floor(p),f=p-i;return textureLod(uN2,(i+f*f*(3.-2.*f)+.5)/256.,0.).r;}
+float vn3(vec3 p){vec3 i=floor(p),f=p-i;return textureLod(uN3,(i+f*f*(3.-2.*f)+.5)/64.,0.).r;}
+vec3 h33(vec3 i){return textureLod(uN3,(i+.5)/64.,0.).gba;} // 정수 자리마다 난수 셋
+float fbm(vec2 p){float a=.5,s=0.;for(int i=0;i<4;i++){s+=a*vn(p);p=mat2(1.6,1.2,-1.2,1.6)*p+17.3;a*=.5;}return s;}
+float sq(float x){return x*x;}
+// 지형: 높이(m), 길·풀 표시판. A = 길, 풀 짙기, 키 큰 풀(억새), 바위 / B = 하늘이 보이는 정도, 물가까지 거리, 나무, 변화 / C = 검은 모래, 찻길, 밭, 거친 현무암(0이면 층층이 깎인 너럭바위)
+float hgt(vec2 p){vec2 q=(p-uHG.xy)/uHG.z;ivec2 s=textureSize(uH,0)-2,i=clamp(ivec2(floor(q)),ivec2(0),s);vec2 f=clamp(q-vec2(i),0.,1.);return mix(mix(texelFetch(uH,i,0).r,texelFetch(uH,i+ivec2(1,0),0).r,f.x),mix(texelFetch(uH,i+ivec2(0,1),0).r,texelFetch(uH,i+ivec2(1,1),0).r,f.x),f.y);}
+vec3 hnor(vec2 p,float e){return normalize(vec3(hgt(p-vec2(e,0))-hgt(p+vec2(e,0)),2.*e,hgt(p-vec2(0,e))-hgt(p+vec2(0,e))));}
+vec4 mskA(vec2 p){return textureLod(uMA,((p-uMG.xy)/uMG.z+.5)/vec2(textureSize(uMA,0)),0.);}
+vec4 mskB(vec2 p){return textureLod(uMB,((p-uMG.xy)/uMG.z+.5)/vec2(textureSize(uMB,0)),0.);}
+vec4 mskC(vec2 p){return textureLod(uMC,((p-uMG.xy)/uMG.z+.5)/vec2(textureSize(uMC,0)),0.);}
+float shoreDist(float g){return g*128.-32.;} // B.g -> 물가까지 거리(m). 물 쪽이 +, 땅 쪽이 -
+${CLOUD}
+// 맑은 하늘 색(해 원반과 구름은 빼고)
+vec3 sky0(vec3 d){float e=asin(clamp(d.y,-1.,1.))/(.5*PI),c=dot(normalize(d.xz+1e-6),normalize(uSun.xz+1e-6));return texture(uSky,vec2(acos(clamp(c,-1.,1.))/PI*.98+.01,.5+.5*sign(e)*sqrt(abs(e))*.995)).rgb;}
+vec3 sky(vec3 d){return cloudSky(sky0(d),d);} // 반사와 공기에 쓰는 하늘색
+// 방향 N 쪽 하늘과 땅에서 오는 부드러운 빛
+vec3 ambient(vec3 n){return cloudAmb(max(uSH[0]+uSH[1]*n.y+uSH[2]*n.z+uSH[3]*n.x+uSH[4]*(n.x*n.y)+uSH[5]*(n.y*n.z)+uSH[6]*(3.*n.z*n.z-1.)+uSH[7]*(n.x*n.z)+uSH[8]*(n.x*n.x-n.y*n.y),vec3(0.)),n);}
+// 바람: 큰 물결 + 잔떨림. 돌려주는 값은 xz 방향으로 밀리는 정도(대략 0~1.5)
+vec2 windAt(vec2 p){vec2 d=uWind.xy;float a=vn((p-d*uWind.w*3.2)*.055),b=vn((p-d*uWind.w*5.5)*.19+9.),g=smoothstep(.25,.85,a)*.95+b*.45;return d*g*uWind.z+vec2(-d.y,d.x)*(vn(p*.23+uWind.w*.9)-.5)*.4*uWind.z;}
+`;
+// 색을 칠하는 셰이더에서만 쓰는 함수
+const TAP = Q.lo ? 5 : 10;
+export const FRAG = /* glsl */`
+bool clay(){return gl_FragCoord.x<uClay;}
+// 그림자: 1 = 햇빛, 0 = 그늘
+// 절반만 먼저 재어 모두 볕이거나 모두 그늘이면 거기서 끝낸다. 나머지 절반은 그림자 가장자리에서만 잰다
+// 도는 횟수를 상수로 못 박은 단순한 고리여야 한다. 횟수를 변수로 주거나 중간에 빠져나가면 애플 그래픽카드에서 바위가 6ms 나 느려졌다
+float sTap(sampler2DShadow m,vec3 c,float r,float j){float s=0.;vec2 d=vec2(cos(j),sin(j))*r;const mat2 B=mat2(-.73737,.67549,-.67549,-.73737);for(int i=0;i<${TAP};i++){s+=textureLod(m,vec3(c.xy+d*sqrt((float(i)+.5)/${TAP}.),c.z),0.);d=B*d;}return s/${TAP}.;}
+// 세 단 가운데 한 단만 골라 읽는다. 단이 바뀌는 띠에서는 화소마다 섞어 고른다(두 단을 다 읽어 섞는 것보다 훨씬 가볍다)
+float sFit(vec3 c){vec2 e=abs(c.xy-.5);return c.z<1.?max(e.x,e.y):1.;}
+float shadowQ(vec3 P,vec3 N){if(uSOn<.5)return 1.;float g=ign(gl_FragCoord.xy),j=g*6.28,b=1.+2.*(1.-max(dot(N,uSun),0.)),w=.49-.05*fract(g*7.13);int m=0;float r=.0011;
+ vec3 c=(uSM[0]*vec4(P+N*uSTx.x*b+uSun*.012,1.)).xyz;if(sFit(c)>w){m=1;r=.0009;c=(uSM[1]*vec4(P+N*uSTx.y*b+uSun*.05,1.)).xyz;if(sFit(c)>w){m=2;r=.0011;c=(uSM[2]*vec4(P+N*uSTx.z*b+uSun*.3,1.)).xyz;if(sFit(c)>.495)return 1.;}}
+ return m==0?sTap(uS0,c,r,j):m==1?sTap(uS1,c,r,j):sTap(uS2,c,r,j);}
+float shadow(vec3 P,vec3 N){return cloudSun(P)*shadowQ(P,N);}
+// 공기: 먼 곳일수록 하늘빛에 잠긴다
+vec3 air(vec3 c,vec3 P){vec3 d=P-uCam;float l=length(d);d/=max(l,1e-4);float hh=exp(-max(.5*(P.y+uCam.y),0.)/900.);vec3 b=(vec3(5.8,13.5,33.1)*1.25e-6*uFog.y+uFog.x)*hh,t=exp(-b*l);if(l<40.)return c*t+b*l*.35;/* 가까이서는 섞이는 공기가 0.3% 도 안 된다 */return c*t+sky(normalize(vec3(d.x,max(d.y,.012),d.z)))*(1.-t);}
+// 빛 받기. alb 색, rough 거칠기(0~1), ao 하늘이 보이는 정도, sh 그림자, tr 빛 투과(잎), f0 정면 반사율(보통 .04)
+vec3 lit(vec3 alb,vec3 N,vec3 P,float rough,float ao,float sh,float tr,float f0){
+ if(clay()){alb=vec3(.42,.39,.36);rough=.95;tr=0.;f0=.02;}
+ vec3 V=normalize(uCam-P),L=uSun,H=normalize(V+L);float nl=dot(N,L),nv=max(dot(N,V),1e-3),nh=max(dot(N,H),0.),lh=max(dot(L,H),0.),a=max(rough*rough,.003),a2=a*a;
+ vec3 S=uSunC*sh,c=alb/PI*S*max(nl,0.);
+ if(tr>0.){float b=max(-nl,0.)*.65+pow(max(dot(-V,L),0.),5.)*.75*(1.-max(nl,0.));c+=alb*vec3(1.12,1.10,.55)/PI*S*b*tr*1.6;}
+ float D=a2/(PI*sq(nh*nh*(a2-1.)+1.)),k=a*.5,G=.25/max((nv*(1.-k)+k)*(max(nl,0.)*(1.-k)+k),1e-3),F=f0+(1.-f0)*pow(1.-lh,5.);c+=S*max(nl,0.)*min(D*G,40.)*F;
+ c+=alb*ambient(N)*ao;vec3 R=reflect(-V,N);float Fr=(f0+(max(1.-rough,f0)-f0)*pow(1.-nv,5.))*(1.-.6*rough),so=clamp(ao*ao*1.4-.2,0.,1.);float ro=smoothstep(.2,.7,rough),fk=Fr*so*step(-.35,R.y);if(ro>=1.)c+=ambient(R)*fk;else c+=mix(sky(normalize(vec3(R.x,max(R.y,.03),R.z))),ambient(R),ro)*fk;
+ return c;}
+`;
+// 재질 만들기.
+// vary: 'vec2 vUv;' 처럼 넘길 값 / vert: 'void vert(inout vec3 P,inout vec3 N){...}' 세계 좌표와 방향을 바꾼다(기본값이 이미 들어 있다)
+// frag: 'vec4 frag(){...}' 빛까지 계산한 색(공기 제외)과 알파 / alpha: 'float alpha(){...}' 구멍 뚫린 잎처럼 버릴 곳이 있을 때 0~1
+// frag 와 alpha 안에서는 vP(세계 좌표), vN(방향), gl_FrontFacing 을 쓸 수 있다. o.noAir 이면 공기를 섞지 않는다
+export function mat(o) {
+  const vary = (o.vary || '').trim(), io = d => vary.split(';').map(s => s.trim()).filter(Boolean).map(s => (s.startsWith('flat') ? 'flat ' + d + ' ' + s.slice(5) : d + ' ' + s) + ';').join('');
+  const make = depth => {
+    const m = new T.ShaderMaterial({
+      name: o.name, glslVersion: T.GLSL3, side: o.side ?? T.FrontSide, defines: { ...(o.defines || {}), ...(depth ? { DEPTH: 1 } : {}) }, uniforms: { ...U, ...(o.uniforms || {}) },
+      vertexShader: `${GLSL}out vec3 vP,vN;${io('out')}\n${o.vert || 'void vert(inout vec3 P,inout vec3 N){}'}\nvoid main(){vP=(modelMatrix*vec4(position,1.)).xyz;vN=normalize(mat3(modelMatrix)*normal);vert(vP,vN);gl_Position=projectionMatrix*viewMatrix*vec4(vP,1.);${o.post && !depth ? o.post : ''}}`,
+      fragmentShader: `${GLSL}${FRAG}in vec3 vP,vN;${io('in')}layout(location=0)out vec4 oC;\n${o.alpha || ''}\n${depth ? `void main(){${o.alpha ? 'if(alpha()<.5)discard;' : ''}oC=vec4(1.);}` : `${o.frag}\nvoid main(){${o.alpha ? `float A=alpha();${o.a2c === false ? 'if(A<.5)discard;A=1.;' : 'A=clamp((A-.5)/max(fwidth(A),1e-4)+.5,0.,1.);if(A<.02)discard;'}` : 'float A=1.;'}vec4 c=frag();c.rgb=max(c.rgb,vec3(0.));${o.noAir ? '' : 'c.rgb=air(c.rgb,vP);'}oC=vec4(min(c.rgb,vec3(600.)),${o.transparent ? 'c.a' : 'A'});}`}`,
+      transparent: !!o.transparent, depthWrite: o.depthWrite ?? true, depthTest: o.depthTest ?? true, alphaToCoverage: !depth && !!o.alpha && o.a2c !== false, toneMapped: false, polygonOffset: !!o.po, polygonOffsetFactor: o.po || 0, polygonOffsetUnits: o.po || 0,
+    });
+    if (depth) m.colorWrite = false; return m;
+  };
+  const m = make(false); if (o.shadow !== false && !o.transparent) m.userData.depth = make(true); return m;
+}
+// 그림자를 드리우는 물체 등록. near(16m) mid(70m) far(320m) 가운데 어디에 그릴지 고른다
+export const CAST = new T.Scene(); CAST.matrixWorldAutoUpdate = false;
+export function cast(mesh, near = true, mid = true, far = true, geometry = null) {
+  const p = new T.Mesh(geometry || mesh.geometry, mesh.material.userData.depth); p.matrixAutoUpdate = p.matrixWorldAutoUpdate = false; p.matrixWorld = mesh.matrixWorld; p.frustumCulled = mesh.frustumCulled; p.userData = { c: [near, mid, far], of: mesh }; CAST.add(p); return p;
+}
+// 파일 읽기. .bin 은 gzip 으로 묶여 있고 자동으로 푼다
+// 휴대폰 통신에서는 가끔 한 번씩 실패한다. 조금 쉬었다가 두 번 더 받아 본다
+export async function retry(f, n = 2, wait = 350) { for (let i = 0; ; i++) try { return await f(i); } catch (e) { if (i >= n) throw e; await new Promise(r => setTimeout(r, wait * (1 + 2 * i))); } }
+const again = (url, i) => i ? url + (url.includes('?') ? '&' : '?') + 'r=' + i : url; // 실패한 답이 저장돼 있어도 새로 받는다
+const get = (url, how) => retry(async i => { const r = await fetch(again(url, i)); if (!r.ok) throw Error(url + ' ' + r.status); return r[how](); });
+export async function bin(url) {
+  const b = await get(url, 'arrayBuffer'), h = new Uint8Array(b, 0, 2);
+  return h[0] === 0x1f && h[1] === 0x8b ? new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer() : b;
+}
+export const json = url => get(url, 'json');
+const TL = new T.TextureLoader();
+export async function tex(url, { srgb = false, repeat = true, aniso = Q.lo ? 4 : 8, flip = false, mip = true } = {}) {
+  const t = await retry(i => TL.loadAsync(again(url, i))).catch(() => { throw Error('그림을 받지 못함: ' + url); }); t.colorSpace = srgb ? T.SRGBColorSpace : T.NoColorSpace; t.wrapS = t.wrapT = repeat ? T.RepeatWrapping : T.ClampToEdgeWrapping; t.anisotropy = aniso; t.flipY = flip; t.generateMipmaps = mip; t.minFilter = mip ? T.LinearMipmapLinearFilter : T.LinearFilter; t.needsUpdate = true; return t;
+}
+export const clamp = (x, a, b) => Math.min(b, Math.max(a, x)), lerp = (a, b, t) => a + (b - a) * t, smooth = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
+export function rng(s = 1) { return () => { s |= 0; s = s + 0x6D2B79F5 | 0; let t = Math.imul(s ^ s >>> 15, 1 | s); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
