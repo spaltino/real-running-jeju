@@ -1,4 +1,5 @@
 // 카메라: 러너 뒤를 따라가며 바다와 형제섬이 화면에 들어오게 살짝 바다 쪽을 본다
+import { ST } from './stages.js';
 import { T, U, clamp, lerp, smooth } from './core.js';
 const K = (r, dt) => 1 - Math.exp(-r * dt);
 export const VIEWS = ['뒤에서', '낮게', '옆에서'];
@@ -9,17 +10,12 @@ export class Chase {
   step(v = 4) { this.jv -= .13 * clamp(v / 5, .5, 1.5); }
   bump(k = 1) { this.jv -= .35 * k; }
   put(P, L, fov, dt, r = 7) { const c = this.S.cam, a = this.first ? 1 : K(r, dt); this.first = 0; this.p.lerp(P, a); this.l.lerp(L, a); this.fov = lerp(this.fov, fov, a === 1 ? 1 : K(3, dt)); c.position.copy(this.p); c.up.set(0, 1, 0); const g = this.F.height(c.position.x, c.position.z) + .45; if (c.position.y < g) c.position.y = g; c.lookAt(this.l); c.fov = this.fov; c.updateProjectionMatrix(); }
-  // 첫 화면: 사계리 바닷가에 서서 한 바퀴 천천히 둘러본다. 산방산과 형제섬 앞에서는 느리게, 뭍 쪽에서는 조금 빠르게 돈다
-  pano(dt, at, tall) {
-    this.t += dt; const { F } = this, p = F.path(at.s), t = this.t, x = p.x - p.tz * at.side, z = p.z + p.tx * at.side, w = this.py ?? (tall ? 60 : 50), sea = .5 + .5 * Math.cos((w - 75) / 57.3), k = matchMedia('(prefers-reduced-motion:reduce)').matches ? 0 : 1; this.py = (w + dt * k * lerp(6.4, 3.1, smooth(.15, .75, sea))) % 360;
-    const a = this.py / 57.3, dx = p.tx * Math.cos(a) - p.tz * Math.sin(a), dz = p.tz * Math.cos(a) + p.tx * Math.sin(a), P = this.a ??= new T.Vector3(), L = this.b ??= new T.Vector3(); P.set(x, F.height(x, z) + at.up + Math.sin(t * .21) * .05, z); L.set(x + dx * 30, P.y - (tall ? 2.6 : 1.7), z + dz * 30); this.first = 1; this.put(P, L, tall ? 62 : 46, dt); this.roll = 0; this.S.cam.updateMatrixWorld();
-  }
   // 고르는 화면 뒤(그림에 가려 있다): 출발 전, 러너 뒤에서 천천히 흔들리며 형제섬을 본다
   title(dt, at, tall) { this.t += dt; const { F } = this, p = F.path(at.s), t = this.t, rx = -p.tz, rz = p.tx, b = tall ? 5.2 : 4.7, sd = (tall ? -.62 : -.28) + Math.sin(t * .13) * (tall ? .16 : .25), P = this.a ??= new T.Vector3(), L = this.b ??= new T.Vector3(); P.set(p.x - p.tx * b + rx * sd, 0, p.z - p.tz * b + rz * sd); P.y = F.height(P.x, P.z) + (tall ? 1.85 : 1.72) + Math.sin(t * .17) * .10; const yaw = (tall ? 12 : 10) * Math.PI / 180, dx = p.tx * Math.cos(yaw) + rx * Math.sin(yaw), dz = p.tz * Math.cos(yaw) + rz * Math.sin(yaw); L.set(P.x + dx * 30, P.y + (tall ? -1.9 : -.6), P.z + dz * 30); this.put(P, L, tall ? 58 : 47, dt, 5); }
   // 완주 뒤: 뒤따르던 자리에서 뭍 쪽 옆으로 부드럽게 돌아, 숨을 고르는 러너와 형제섬을 한 화면에 담는다
   end(dt, R, tall) {
     this.t += dt; const { F } = this, p = R.pos, c = this.S.cam, I = window.RUN?.isl || F.isl, P = this.a ??= new T.Vector3(), L = this.b ??= new T.Vector3(); if (!this.e0) { this.e0 = 1; this.et = 0; const v = new T.Vector3(); c.getWorldDirection(v); const o = this.was || p; this.p0 = c.position.clone().sub(o); this.l0 = c.position.clone().addScaledVector(v, 9).sub(o); this.f0 = c.fov; } this.et += dt;
-    const a = Math.atan2(I.x - p.x, -(I.z - p.z)), b = a - (tall ? .12 : .16), d = tall ? 4.5 : 4.7, y = a + (tall ? .02 : .10), k0 = clamp(this.et / 2.3, 0, 1), k = k0 * k0 * (3 - 2 * k0), f = tall ? 66 : 50, q = (tall ? -22 : -8) * Math.PI / 180;
+    const a = Math.atan2(I.x - p.x, -(I.z - p.z)), m = ST.mir ? -1 : 1, b = a - m * (tall ? .12 : .16), d = tall ? 4.5 : 4.7, y = a + m * (tall ? .02 : .10), k0 = clamp(this.et / 2.3, 0, 1), k = k0 * k0 * (3 - 2 * k0), f = tall ? 66 : 50, q = (tall ? -22 : -8) * Math.PI / 180;
     P.set(p.x - Math.sin(b) * d, 0, p.z + Math.cos(b) * d); P.y = Math.max(F.height(P.x, P.z) + .85, F.height(p.x, p.z) + 1.55) + this.up + Math.sin(this.t * .3) * .04; L.set(P.x + Math.sin(y) * 9 * Math.cos(q), P.y + 9 * Math.sin(q), P.z - Math.cos(y) * 9 * Math.cos(q));
     P.lerp(new T.Vector3().copy(this.p0).add(p), 1 - k); L.lerp(new T.Vector3().copy(this.l0).add(p), 1 - k); this.first = 1; this.put(P, L, lerp(this.f0, f, k), dt); this.roll = 0; c.updateMatrixWorld();
   }

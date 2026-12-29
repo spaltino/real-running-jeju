@@ -1,4 +1,5 @@
 // 소리: 녹음 파일 없이 그 자리에서 만든다. 파도, 바람, 발소리, 숨, 새, 감귤
+import { ST } from './stages.js';
 import { U, clamp, lerp } from './core.js';
 export class Sound {
   constructor(F) { this.F = F; this.on = true; this.voice = { f: 1, r: 1 }; /* 숨소리 높이와 빠르기(js/cast.js) */ this.ph = 0; this.birdT = 4; }
@@ -30,7 +31,7 @@ export class Sound {
   // 뭍 쪽 작은 새: 짧게 두세 번 지저귄다
   chirp(p) { const f = 3300 + Math.random() * 1500, n = 2 + Math.random() * 4 | 0; for (let i = 0; i < n; i++) this.note(f * (1 + (i % 2) * .12), { f2: f * .82, l: .075, v: .010, d: i * .115, p, a: .008, w: 1 }); }
   update(dt, o) {
-    if (!this.x || !this.on) return; const { F } = this, t = this.x.currentTime; this.s = o.s; const near = clamp(1 - (-(F.mask(F.B, 1, o.x + 14, o.z) * 128 - 32)) / 40, .15, 1), side = clamp(Math.cos(o.yaw - Math.PI / 2) * .75, -.8, .8); // 바다가 있는 쪽 귀에 더 크게
+    if (!this.x || !this.on) return; const { F } = this, t = this.x.currentTime; this.s = o.s; const near = clamp(1 - (-(F.mask(F.B, 1, o.x + 14, o.z) * 128 - 32)) / 40, .15, 1), side = clamp(Math.cos(o.yaw - Math.PI / 2) * .75, -.8, .8) * (ST.mir ? -1 : 1); // 바다가 있는 쪽 귀에 더 크게
     const a = Math.pow(.5 + .5 * Math.sin(t * .62), 2.2), b = Math.pow(.5 + .5 * Math.sin(t * .47 + 2.1), 3), c = Math.pow(.5 + .5 * Math.sin(t * .81 + 4), 4); this.set(this.sea[0].g.gain, near * (.20 + .22 * a + .12 * b), .3); this.set(this.sea[1].g.gain, near * (.035 + .16 * b + .10 * c), .3); this.set(this.sea[2].g.gain, near * (.004 + .040 * b * b + .022 * c), .4); this.sea.forEach((q, i) => this.set(q.p.pan, side * (.55 + i * .2), .3)); this.set(this.sea[1].l.frequency, 700 + 700 * b, .4);
     const w = U.uWind.value.z, g = .5 + .5 * Math.sin(t * .31) * Math.sin(t * .83 + 1); this.set(this.wind[0].g.gain, .05 * w * (.5 + g), .5); this.set(this.wind[1].g.gain, .016 * w * g * g, .5); this.set(this.wind[1].l.frequency, 620 + 380 * g, .6); this.set(this.rush.g.gain, .012 * clamp((o.v - 3) / 4, 0, 1.7), .2);
     // 숨소리: 지칠수록 빠르고 크게

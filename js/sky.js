@@ -1,4 +1,5 @@
 // 하늘: 대기 색 위에 해와 구름을 얹는다. 구름은 진짜 부피로 계산하되(빛이 구름 속을 지나는 만큼 어두워진다) 하늘 그림 한 장에 조금씩 나눠 그려 매 프레임의 일을 줄인다
+import { ST } from './stages.js';
 import { T, U, Q, mat, clamp, lerp, smooth, GLSL } from './core.js';
 import { CLU, TILE } from './clouds.js';
 import { FullScreenQuad } from '../vendor/postprocessing/Pass.js';
@@ -86,7 +87,7 @@ export async function makeSky(F) {
     name: 'sky', side: T.BackSide, shadow: false, noAir: true, depthWrite: false, uniforms: { nz: u.nz, fb: u.fb, cs: LV.cs, cc: LV.cc, m0: u.m0, m1: u.m1, mk: u.mk, mv: u.mv }, vary: 'vec3 vD;', vert: 'void vert(inout vec3 P,inout vec3 N){vD=position;P=position*4000.+uCam;}',
     frag: `${CLO}${MIX}vec4 frag(){vec3 d=normalize(vD);if(clay())return vec4(vec3(.055,.062,.075),1.);vec3 c=skyTone(sky0(d),d);vec4 k=clouds(d,true);float s=dot(d,uSun),an=acos(clamp(s,-1.,1.))*57.2958,op=k.a;c=c*k.a+k.rgb;
  // 해: 둥근 원반과 눈부신 둘레 빛. 구름이 가리면 함께 흐려진다
- c+=uSunC*(smoothstep(.34,.27,an)*130.*op*op*op+(1.6*exp(-an*an*.9)+.16*exp(-an*.42))*mix(.10,1.,op));return vec4(c,1.);}`,
+ c+=uSunC*(smoothstep(.34,.27,an)*130.*op*op*op+(1.6*exp(-an*an*.9)+.16*exp(-an*.42))*mix(.10,1.,op));${ST.id === 1 ? 'float nt=smoothstep(.085,.035,uSun.y)*k.a;if(nt>0.&&d.y>.12){vec2 q=vec2(atan(d.x,-d.z)*24.,d.y*30.),i=floor(q),f=fract(q)-.5;float h=h21(i+3.);if(h>.965){vec2 o=(h22(i)-.5)*.7;c+=vec3(1.,.95,.88)*nt*smoothstep(.055,.0,length(f-o))*2.2*(h-.95)*20.*smoothstep(.12,.4,d.y);}}' : ''}return vec4(c,1.);}`,
   });
   const o = new T.Mesh(new T.SphereGeometry(1, 32, 20), m); o.frustumCulled = false; o.renderOrder = 50; const f = new T.Vector3();
   return {
@@ -96,7 +97,7 @@ export async function makeSky(F) {
       drift.y += -.80 * 7 * dt; drift.z += -.60 * 7 * dt; // 구름은 바람을 따라 초속 7m 로 흐른다
       const k = cl.x.toFixed(3) + ',' + L.toArray().map(q => q.toFixed(3)).join(), dirty = k !== key; key = k;
       if (!ready) { shadeFirst(); ready = true; } else {
-        if (dirty) { fast = 3; } const N = fast > 0 ? 10 : lo ? 200 : 150; if (x === 0) { begin(cam, n); t0 = N; } const s = W / (fast > 0 ? Math.min(t0, N) : t0) /* 막대를 움직이면 그리던 장도 서둘러 끝낸다 */, x1 = Math.min(W, x + s); strip(map[n], Math.floor(x), Math.floor(x1)); x = x1; u.mk.value = clamp(x / W, 0, 1);
+        if (dirty && !stage.light.soft) { fast = 3; } const N = fast > 0 ? 10 : lo ? 200 : 150; if (x === 0) { begin(cam, n); t0 = N; } const s = W / (fast > 0 ? Math.min(t0, N) : t0) /* 막대를 움직이면 그리던 장도 서둘러 끝낸다 */, x1 = Math.min(W, x + s); strip(map[n], Math.floor(x), Math.floor(x1)); x = x1; u.mk.value = clamp(x / W, 0, 1);
         if (x >= W - .5) { [a, b, n] = [b, n, a]; x = 0; u.m0.value = map[a].texture; u.m1.value = map[b].texture; u.mk.value = 0; if (fast > 0) fast--; }
         env++; if (dirty || env % 40 === 0) shade(); if (dirty || env % 5 === 0) half(qa, true);
       }

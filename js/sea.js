@@ -1,6 +1,7 @@
 // 바다: 바람이 만드는 파도를 크기별로 나눠 계산하고(푸리에 변환, GPU), 물가에서는 바위에 부서지는 흰 파도를 얹는다
 import { T, U, Q, mat, clamp, smooth, rng } from './core.js';
 import { TILE } from './clouds.js';
+import { ST } from './stages.js';
 import { FullScreenQuad } from '../vendor/postprocessing/Pass.js';
 const HF = T.HalfFloatType, v = x => ({ value: x }), lo = Q.lo;
 const VS = 'out vec2 u;void main(){u=uv;gl_Position=vec4(position.xy,0.,1.);}', HEAD = 'precision highp float;precision highp int;precision highp sampler2D;in vec2 u;\n';
@@ -57,7 +58,7 @@ function edt(f, w, h) { // 제곱 거리 변환(f 에는 시작값의 제곱)
   for (let x = 0; x < w; x++) { for (let y = 0; y < h; y++) g[y] = f[y * w + x]; run(h); for (let y = 0; y < h; y++) f[y * w + x] = d[y]; } for (let y = 0; y < h; y++) { for (let x = 0; x < w; x++) g[x] = f[y * w + x]; run(w); for (let x = 0; x < w; x++) f[y * w + x] = d[x]; }
 }
 function blur(a, w, h, r, n = 3) { const b = new Float32Array(a.length), k = 1 / (2 * r + 1), at = (i, m) => i < 0 ? 0 : i >= m ? m - 1 : i; for (; n--;) { for (let y = 0; y < h; y++) { let s = 0; const o = y * w; for (let i = -r; i <= r; i++) s += a[o + at(i, w)]; for (let x = 0; x < w; x++) { b[o + x] = s * k; s += a[o + at(x + r + 1, w)] - a[o + at(x - r, w)]; } } for (let x = 0; x < w; x++) { let s = 0; for (let i = -r; i <= r; i++) s += b[at(i, h) * w + x]; for (let y = 0; y < h; y++) { a[y * w + x] = s * k; s += b[at(y + r + 1, h) * w + x] - b[at(y - r, h) * w + x]; } } } return a; }
-const IN = 160, IC = 3; // 형제섬 둘레: 160칸, 3m
+const IN = 160, IC = ST.id === 2 ? 4.5 : 3; // 형제섬 둘레: 160칸, 3m
 function shoreMap(F) {
   const mc = F.J.mc * (lo ? 2 : 1), w = Math.floor(F.J.mw * F.J.mc / mc), h = Math.floor(F.J.mh * F.J.mc / mc), n = w * h, H = new Float32Array(n), D = new Float32Array(n), W = new Float32Array(n);
   for (let j = 0, k = 0; j < h; j++) for (let i = 0; i < w; i++, k++) { const x = F.x0 + i * mc, z = F.z0 + j * mc; H[k] = F.height(x, z); W[k] = H[k] < 0 ? 1 : 0; }
@@ -141,7 +142,7 @@ vec4 frag(){vec3 V=uCam-vP;float D=length(V);V/=D;vec2 q=vQ;vec4 s=shr(q);float 
  vec3 H=normalize(V+L);vec2 dh=-H.xz/max(H.y,.05)-sl;float gl=exp(-.5*dot(dh,dh)/var)/(6.2832*var)/(4.*pow(max(H.y,.2),4.)*(V.y+.8*sg));float Fh=.02+.98*pow(1.-max(dot(V,H),0.),5.);vec3 sun=uSunC*sh,glint=sun*Fh*min(gl,160.)*.72;
  // 물속: 깊을수록 파랗게 잠기고, 얕으면 바닥이 청록으로 비친다
  vec3 am=ambient(vec3(0,1,0)),E=sun*max(L.y,0.)*.96+am*PI*.9;float iv=1./sqrt(1.-(1.-V.y*V.y)/1.78),il=1./sqrt(1.-(1.-L.y*L.y)/1.78),pth=max(dep*1.25+vP.y*.5+smoothstep(3.,30.,s.x)*8.,0.);vec3 Tw=exp(-vec3(.42,.092,.058)*pth*(iv+il)*.5*1.15);
- vec3 bot=vec3(0.);if(pth<18.){float bn=texture(uFo,q/23.).b,bf=texture(uFo,q/4.1).r,bg=texture(uFo,q.yx/1.7).b;bot=mix(vec3(.022,.026,.019),vec3(.115,.120,.085),smoothstep(.42,.70,bn*.7+bf*.25+bg*.18-.02))*mix(.75,1.2,bg)*smoothstep(18.,9.,pth);}
+ vec3 bot=vec3(0.);if(pth<18.){float bn=texture(uFo,q/23.).b,bf=texture(uFo,q/4.1).r,bg=texture(uFo,q.yx/1.7).b;bot=mix(${ST.id === 3 ? 'vec3(.045,.060,.050),vec3(.66,.60,.47)' : ST.id === 2 ? 'vec3(.030,.034,.018),vec3(.27,.245,.18)' : 'vec3(.022,.026,.019),vec3(.115,.120,.085)'},smoothstep(${ST.id === 3 ? '.22,.50' : '.42,.70'},bn*.7+bf*.25+bg*.18-.02))*mix(.75,1.2,bg)*smoothstep(18.,9.,pth);}
  vec3 body=E/PI*(vec3(.0044,.0285,.0690)*(1.-Tw)*mix(.8,1.15,gust*.8)+bot*Tw*.8);
  float cr=clamp(vP.y*.9+.15,0.,1.5);body+=sun*vec3(.002,.030,.034)*cr*cr*pow(max(dot(-V.xz,L.xz)/max(length(L.xz),.1),0.),2.)*(1.-Fh);
  // 거품: 양(cov)을 여러 까닭에서 모은 뒤, 사라지는 차례가 적힌 무늬로 깎아 그물처럼 뚫린 모양을 만든다
@@ -163,7 +164,7 @@ vec4 frag(){vec3 V=uCam-vP;float D=length(V);V/=D;vec2 q=vQ;vec4 s=shr(q);float 
   // 파도 앞머리가 바위 끝에 닿는 때에 맞춰 튀어 오른다. 자리마다 물보라 하나를 돌려쓰고, 알갱이의 움직임은 그래픽카드가 계산한다
   const EM = [], frc = x => x - Math.floor(x), amp = i => .5 + .5 * Math.sin(i * 2.4 + 2 * Math.sin(i * 1.7)), sph = (x, z) => .30 * Math.sin(z * .021 + 1) + .22 * Math.sin(z * .057 + x * .031) + .10 * Math.sin(z * .13 - x * .11), seg = (x, z, i) => .64 + .36 * Math.sin(z * .10 + i * 1.9 + 2 * Math.sin(z * .043 + x * .05 + i));
   const put = (x, z, k) => { const e = 2, nx = M.sd(x + e, z) - M.sd(x - e, z), nz = M.sd(x, z + e) - M.sd(x, z - e), l = Math.hypot(nx, nz) || 1; EM.push({ x, z, y: .1, nx: nx / l, nz: nz / l, k, g: Math.max(M.sm(x, z), 0) }); };
-  for (const s0 of [62, 98, 150, 252, 300, 436, 490, 600, 822, 870, 945, 1096, 1140]) { const c = []; for (let ds = -26; ds <= 26; ds += 4) { const p = F.path(s0 + ds); for (let d = 75; d > 8; d -= .5) { const x = p.x - p.tz * d, z = p.z + p.tx * d; if (F.height(x, z) > .1) { c.push([d, x, z]); break; } } } c.sort((a, b) => b[0] - a[0]); const t = []; for (const q of c) { if (t.length >= (lo ? 1 : 2)) break; if (t.every(r => Math.hypot(r[1] - q[1], r[2] - q[2]) > 7)) t.push(q); } t.forEach((q, i) => put(q[1], q[2], 1 - i * .16)); }
+  for (const s0 of ST.id === 1 ? [40, 84, 150, 240, 330, 430, 540, 660, 770, 880, 990, 1100, 1210] : ST.id === 2 ? [60, 130, 230, 310, 400, 860, 960, 1050, 1130, 1220, 1310, 1400, 1480] : ST.id === 3 ? [280, 350, 430, 510, 600, 690, 780, 860, 940, 1010, 1060, 1420, 1480] : [62, 98, 150, 252, 300, 436, 490, 600, 822, 870, 945, 1096, 1140]) { const c = []; for (let ds = -26; ds <= 26; ds += 4) { const p = F.path(s0 + ds); for (let d = 75; d > 8; d -= .5) { const x = p.x - p.tz * d, z = p.z + p.tx * d; if (F.height(x, z) > .1) { c.push([d, x, z]); break; } } } c.sort((a, b) => b[0] - a[0]); const t = []; for (const q of c) { if (t.length >= (lo ? 1 : 2)) break; if (t.every(r => Math.hypot(r[1] - q[1], r[2] - q[2]) > 7)) t.push(q); } t.forEach((q, i) => put(q[1], q[2], 1 - i * .16)); }
   const NE = EM.length, NP = lo ? 34 : 130, e0 = v(Array.from({ length: NE }, () => new T.Vector4(0, 0, 0, 99))), e1 = v(Array.from({ length: NE }, () => new T.Vector4())), sg = new T.InstancedBufferGeometry(), sr = new Float32Array(NE * NP * 4), rr = rng(5); for (let i = 0; i < NE * NP; i++) { sr[i * 4] = Math.floor(i / NP); sr[i * 4 + 1] = rr(); sr[i * 4 + 2] = rr(); sr[i * 4 + 3] = rr(); }
   sg.setAttribute('position', new T.BufferAttribute(new Float32Array([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0]), 3)); sg.setAttribute('normal', new T.BufferAttribute(new Float32Array(12), 3)); sg.setAttribute('ir', new T.InstancedBufferAttribute(sr, 4)); sg.setIndex([0, 1, 2, 0, 2, 3]); sg.instanceCount = NE * NP;
   const sm = mat({

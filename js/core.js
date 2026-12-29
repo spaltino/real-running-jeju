@@ -104,8 +104,23 @@ export function cast(mesh, near = true, mid = true, far = true, geometry = null)
 // 파일 읽기. .bin 은 gzip 으로 묶여 있고 자동으로 푼다
 // 휴대폰 통신에서는 가끔 한 번씩 실패한다. 조금 쉬었다가 두 번 더 받아 본다
 export async function retry(f, n = 2, wait = 350) { for (let i = 0; ; i++) try { return await f(i); } catch (e) { if (i >= n) throw e; await new Promise(r => setTimeout(r, wait * (1 + 2 * i))); } }
+// 코드 조각 부르기. 60초 동안 답이 없으면 다시 부른다
+export const mod = f => retry(i => Promise.race([f(i ? '?r=' + i : ''), new Promise((_, no) => setTimeout(() => no(Error('코드를 받는 데 너무 오래 걸림')), 60000))]));
 const again = (url, i) => i ? url + (url.includes('?') ? '&' : '?') + 'r=' + i : url; // 실패한 답이 저장돼 있어도 새로 받는다
-const get = (url, how) => retry(async i => { const r = await fetch(again(url, i)); if (!r.ok) throw Error(url + ' ' + r.status); return r[how](); });
+// 받은 양을 센다. got 지금까지 받은 바이트, run 달리는 사람 파일만 따로 [받은, 전체], on 늘어날 때마다 부르는 것
+export const NETS = { got: 0, run: [0, 0], at: 0, on: null }; const live = new Set();
+// 어느 파일도 20초 동안 한 바이트도 오지 않으면 끊긴 것으로 보고 다시 받는다. 느리지만 오고 있으면 끝까지 기다린다
+let tk = 0; setInterval(() => { const now = performance.now(), late = now - tk > 5000; tk = now; if (late || document.hidden || !live.size) { NETS.at = performance.now(); return; } if (performance.now() - NETS.at > 20000) { NETS.at = performance.now(); for (const c of live) c.abort(); } }, 1000);
+document.addEventListener('visibilitychange', () => { NETS.at = performance.now(); }); // 다른 앱에 다녀온 시간은 세지 않는다
+const get = (url, how) => retry(async i => {
+  const c = new AbortController(), rn = url.includes('/runner/'); let n = 0, all = 0; if (!live.size) NETS.at = performance.now(); live.add(c);
+  const put = d => { n += d; NETS.got += d; if (rn) NETS.run[0] += d; NETS.at = performance.now(); NETS.on?.(); };
+  try {
+    const r = await fetch(again(url, i), { signal: c.signal }); if (!r.ok) throw Error(url + ' ' + r.status); all = +r.headers.get('content-length') || 0; if (rn) NETS.run[1] += all; put(0);
+    if (!r.body?.getReader) { const b = await r.arrayBuffer(); put(b.byteLength); return how === 'json' ? JSON.parse(new TextDecoder().decode(b)) : how === 'blob' ? new Blob([b], { type: r.headers.get('content-type') || '' }) : b; }
+    const rd = r.body.getReader(), L = []; for (;;) { const { done, value } = await rd.read(); if (done) break; L.push(value); put(value.length); } const b = new Blob(L, { type: r.headers.get('content-type') || '' }); return how === 'blob' ? b : how === 'json' ? JSON.parse(await b.text()) : b.arrayBuffer();
+  } catch (e) { NETS.got -= n; if (rn) { NETS.run[0] -= n; NETS.run[1] -= all; } throw e; } finally { live.delete(c); }
+});
 export async function bin(url) {
   const b = await get(url, 'arrayBuffer'), h = new Uint8Array(b, 0, 2);
   return h[0] === 0x1f && h[1] === 0x8b ? new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer() : b;
@@ -113,7 +128,7 @@ export async function bin(url) {
 export const json = url => get(url, 'json');
 const TL = new T.TextureLoader();
 export async function tex(url, { srgb = false, repeat = true, aniso = Q.lo ? 4 : 8, flip = false, mip = true } = {}) {
-  const t = await retry(i => TL.loadAsync(again(url, i))).catch(() => { throw Error('그림을 받지 못함: ' + url); }); t.colorSpace = srgb ? T.SRGBColorSpace : T.NoColorSpace; t.wrapS = t.wrapT = repeat ? T.RepeatWrapping : T.ClampToEdgeWrapping; t.anisotropy = aniso; t.flipY = flip; t.generateMipmaps = mip; t.minFilter = mip ? T.LinearMipmapLinearFilter : T.LinearFilter; t.needsUpdate = true; return t;
+  const u = await get(url, 'blob').then(b => URL.createObjectURL(b)), t = await TL.loadAsync(u).catch(() => retry(i => TL.loadAsync(again(url, i)))).catch(() => { throw Error('그림을 받지 못함: ' + url); }); URL.revokeObjectURL(u); t.colorSpace = srgb ? T.SRGBColorSpace : T.NoColorSpace; t.wrapS = t.wrapT = repeat ? T.RepeatWrapping : T.ClampToEdgeWrapping; t.anisotropy = aniso; t.flipY = flip; t.generateMipmaps = mip; t.minFilter = mip ? T.LinearMipmapLinearFilter : T.LinearFilter; t.needsUpdate = true; return t;
 }
 export const clamp = (x, a, b) => Math.min(b, Math.max(a, x)), lerp = (a, b, t) => a + (b - a) * t, smooth = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 export function rng(s = 1) { return () => { s |= 0; s = s + 0x6D2B79F5 | 0; let t = Math.imul(s ^ s >>> 15, 1 | s); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }

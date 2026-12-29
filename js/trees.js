@@ -1,4 +1,5 @@
 // 곰솔(제주 바닷가의 검은 소나무): 바람에 기운 줄기, 층층이 벌어진 가지, 가지 끝마다 뭉친 솔잎. 다섯 그루를 만들어 두고 크기와 방향을 달리해 심는다
+import { ST } from './stages.js';
 import { T, U, Q, mat, cast, rng, clamp, lerp, smooth, tex } from './core.js';
 import { hash, noise } from './scatter.js';
 import { PV, PF } from './plantlight.js';
@@ -40,7 +41,7 @@ export class Pines {
   // 심을 자리: 엇갈린 모눈에서 나무 표시판이 있는 곳. 길에서 2m 넘게, 찻길에서 벗어나게
   spots(site) {
     const { F } = this, S = 3.5, D = []; for (let j = Math.floor(site.z0 / S); j * S < site.z1; j++) for (let i = Math.floor(site.x0 / S); i * S < site.x1; i++) {
-      const x = (i + .5 + (hash(i, j, 201) - .5) * .8) * S, z = (j + .5 + (hash(i, j, 202) - .5) * .8) * S, m = site.at(x, z), h = hash(i, j, 203); let p = m.tree * 1.15; const grove = smooth(893, 912, m.sp) * smooth(1003, 984, m.sp); if (m.dp > 0 && m.dp < 9) p = grove * (.42 + .3 * (m.dp < 5)); // 솔숲 구간은 바다 쪽에도 몇 그루: 길 위로 햇살이 부서진다
+      const x = (i + .5 + (hash(i, j, 201) - .5) * .8) * S, z = (j + .5 + (hash(i, j, 202) - .5) * .8) * S, m = site.at(x, z), h = hash(i, j, 203); let p = m.tree * 1.15; const grove = ST.id ? 0 : smooth(893, 912, m.sp) * smooth(1003, 984, m.sp); if (m.dp > 0 && m.dp < 9) p = grove * (.42 + .3 * (m.dp < 5)); // 솔숲 구간은 바다 쪽에도 몇 그루: 길 위로 햇살이 부서진다
       if (h > p || p < .08) continue; const near = Math.abs(m.dp) < 7; if (Math.abs(m.dp) < Math.max(2.55, m.w + 1.05) || Math.abs(m.dr) < F.rw + 1.3 || m.field > .25 || m.rock > .55 || m.sea > -5) continue; const k = hash(i, j, 204) * NV | 0, sc = (.74 + .46 * hash(i, j, 205)) * (near ? .92 : 1), y = F.height(x, z) - .06, T_ = this.V[k]; D.push({ x, y, z, k, sc, yaw: .5 + (hash(i, j, 206) - .5) * .30 + (hash(i, j, 207) < .18 ? .2 : 0), lum: hash(i, j, 208), r: T_.rad * sc, h: T_.top * sc }); this.trunks.push({ x, z, r: T_.r0 * sc * 1.25 }); } this.D = D;
   }
   async load() {

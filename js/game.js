@@ -1,12 +1,14 @@
 // 달리기 규칙: 속도, 숨, 점프, 돌부리, 감귤, 기록
 import { T, U, Q, clamp, lerp, smooth, rng } from './core.js';
 import { CAST, WHO, whoOf } from './cast.js';
+import { ST } from './stages.js';
 // 네 단계 달리기: 0 멈춤(출발 전, 숨을 고른 뒤) 1 걷기 2 슬로우 3 노멀 4 패스트. 5 = 숨 고르기
 // 슬로우는 노멀의 1/2, 패스트는 노멀의 1.5배에서 시작해 연타할 때마다 0.1배씩 그 사람의 최고 배수까지. 사람마다 다른 값은 js/cast.js 의 stat
 const WALK = 1.4;
 export const REST = 5, REST_GAIN = 50, TAP = .6; // 숨 고르는 시간(초)과 돌아오는 숨(%), 패스트를 지키려면 이 시간 안에 또 눌러야 한다
 export const FAST = 1.5, BOOST = .1; // 패스트의 첫 배수, 연타 한 번에 더하는 배수(마지막 한 번은 최고 배수에서 멈춘다)
-const KEY = 'real-running-jeju-best-4-'; // 뒤에 사람 id 를 붙인다. 규칙이 바뀌어 옛 기록과는 따로 센다
+const KEY = 'real-running-jeju-best-4-' + (ST.id ? 's' + ST.id + '-' : ''); // 뒤에 사람 id 를 붙인다. 규칙이 바뀌어 옛 기록과는 따로 센다
+export const bestTime = id => { try { const b = JSON.parse(localStorage.getItem(KEY + id)); return b && b.t > 0 ? b.t : null; } catch { return null; } };
 export class Run {
   constructor(F) { this.F = F; this.on = {}; this.k = { l: 0, r: 0 }; this.ax = 0; this.items = this.course(); this.bests = {}; this.setWho(WHO); this.reset(); }
   // 달리는 사람 바꾸기: 규칙과 최고 기록이 함께 바뀐다. 달리는 중에는 부르지 않는다
@@ -15,7 +17,7 @@ export class Run {
   bestOf(id) { id = whoOf(id); if (this.bests[id] === undefined) { let b = null; try { b = JSON.parse(localStorage.getItem(KEY + id)); } catch { } this.bests[id] = b && b.t > 0 ? b : null; } return this.bests[id]; }
   // 돌, 쓰러진 나뭇가지, 감귤 놓기. 늘 같은 자리라서 연습할수록 빨라진다
   course() {
-    const { F } = this, r = rng(77), o = []; let s = 46, last = '';
+    const { F } = this, r = rng(77 + ST.id * 13), o = []; let s = 46, last = '';
     while (s < F.L - 34) {
       const w = F.path(s).w, kinds = s < 90 ? ['one', 'fruit'] : ['one', 'one', 'two', 'log', 'fruit', 'fruit']; let k = kinds[r() * kinds.length | 0]; if (k === last && k !== 'one') k = 'one'; last = k; const side = r() < .5 ? -1 : 1;
       if (k === 'one') { const d = side * w * (.15 + .45 * r()); o.push({ t: 'stone', s, d, r: .20 + .07 * r(), h: .30, v: r() * 3 | 0, a: r() * 6.3 }); if (r() < .6) for (let i = 0; i < 3; i++) o.push({ t: 'fruit', s: s - 2.4 + i * 2.4, d: -side * w * .5, y: .85 }); }
@@ -54,7 +56,7 @@ export class Run {
     let goal = run ? (this.gear === 4 ? c.n * this.times : this.speed[this.gear]) : Math.max(0, Math.min(3.4, this.endV) - this.endT * 1.25); goal *= 1 - clamp(this.grade, -.1, .3) * 1.5; if (off > 0) goal *= lerp(.86, .62, clamp(off / .8, 0, 1)); if (this.stum > 0) goal *= c.hg; this.off = off;
     this.v += clamp(goal - this.v, -(this.gear === 5 ? 6 : 9) * dt, (this.v < 3 ? 6 : this.gear === 4 ? 5 : 3.2) * dt); if (run && goal === 0 && this.v < .02) this.v = 0;
     const ax = run ? clamp(this.k.r - this.k.l + this.ax, -1, 1) : 0, air = this.jt >= 0; this.ld = lerp(this.ld, ax * (1.5 + this.v * .30) * clamp(this.v / 3, 0, 1), 1 - Math.exp(-dt * (air ? 2.5 : 9))); if (!run) this.ld = -this.d * .8;
-    this.d += this.ld * dt; const lim = p.w + .95; if (Math.abs(this.d) > lim) { this.d = clamp(this.d, -lim, lim); this.ld *= .3; } if (off > 0 && !ax && this.v > .5) this.d -= Math.sign(this.d) * dt * .7;
+    this.d += this.ld * dt; const lim = p.w + (ST.id ? .15 : .95); /* 새 코스는 길 바로 옆에 방호벽, 가로등, 울타리가 있다 */ if (Math.abs(this.d) > lim) { this.d = clamp(this.d, -lim, lim); this.ld *= .3; } if (off > 0 && !ax && this.v > .5) this.d -= Math.sign(this.d) * dt * .7;
     const ds = this.v * dt; this.s += ds; this.dist += ds;
     if (this.jt >= 0) { this.jt += dt / c.jt; if (this.jt >= 1) { this.jt = -1; this.y = 0; this.emit('land'); if (run && this.want > 0) this.jump(); } else this.y = 4 * c.jh * this.jt * (1 - this.jt); }
     this.want = Math.max(0, this.want - dt); if (this.stum > 0) this.stum -= dt; if (this.safe > 0) this.safe -= dt; this.hurt = Math.max(0, this.hurt - dt * 1.3);

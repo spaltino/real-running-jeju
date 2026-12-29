@@ -20,7 +20,7 @@ vec3 R=vec3(V.z,0.,-V.x);float fl=r>.5?-1.:1.;vec2 w=windAt(o.xz)*position.y*pos
  vec3 c=vK.x<4.?mix(vec3(.036,.062,.016),vec3(.058,.082,.018),vK.y):vK.x<8.?mix(vec3(.026,.054,.013),vec3(.062,.090,.021),vK.y*vK.y):mix(vec3(.024,.050,.016),vec3(.040,.068,.017),vK.y);c*=.72+.6*t.z;
  float ao=t.z*t.z*1.15,s=${isle ? 'sunMap(vL,vec3(0,1,0),.0016,1.6)*cloudSun(vW)' : 'shadowQ(vW+uSun*vK2,N)*cloudSun(vW)'};s*=smoothstep(.05,.42,t.z);return vec4(air(lit(c,N,vW,.75,ao,s,.34,.03),vW),1.);}` });
 }
-const FIELD = `struct Fd{float d;vec2 i,j;};
+export const FIELD = `struct Fd{float d;vec2 i,j;};
 Fd fieldAt(vec2 w){const float A=.42,S=58.;vec2 p=vec2(w.x*cos(A)-w.y*sin(A),w.x*sin(A)+w.y*cos(A))/S*vec2(.78,1.25),n=floor(p),b=vec2(0);float m=1e9;Fd o;o.d=1e9;o.i=n;o.j=n;for(int y=-1;y<=1;y++)for(int x=-1;x<=1;x++){vec2 g=n+vec2(x,y),r=g+.24+.52*h22(g)-p;float d=dot(r,r);if(d<m){m=d;b=r;o.i=g;}}for(int y=-2;y<=2;y++)for(int x=-2;x<=2;x++){if(x==0&&y==0)continue;vec2 g=o.i+vec2(x,y),r=g+.24+.52*h22(g)-p,e=r-b;float d=dot((r+b)*.5,e)/length(e);if(d<o.d){o.d=d;o.j=g;}}o.d*=S;return o;}
 vec3 crop(vec2 id,vec2 w,float px){float r=h21(id+3.7),a=h21(id*1.7+11.)*3.14,v=h21(id+71.);vec3 c=r<.26?vec3(.088,.150,.030):r<.46?vec3(.052,.112,.024):r<.62?vec3(.130,.205,.038):r<.74?vec3(.080,.142,.050):r<.86?vec3(.098,.138,.032):r<.94?vec3(.092,.062,.040):vec3(.235,.200,.080);c*=.80+.4*v;
  vec2 q=vec2(w.x*cos(a)-w.y*sin(a),w.x*sin(a)+w.y*cos(a));float s=1.-smoothstep(.25,.8,px);c*=1.+(.42*sin(q.x*4.8+2.*vn(w*.1))*s)*step(.2,r);c*=.78+.44*vn(q*vec2(.09,.02)+v*50.);return c*mix(1.,.72+.56*vn(w*1.7),1.-smoothstep(.3,1.,px));}`;

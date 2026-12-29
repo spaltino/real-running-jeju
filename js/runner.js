@@ -31,9 +31,9 @@ function headOf(b, geo, tail) {
 }
 async function load(id) {
   const DIR = ROOT + id + '/';
+  const hp = HEADS.has(id) ? Promise.all([bin(DIR + 'head.bin?v=' + V), tex(DIR + 'head.webp?v=' + V, { srgb: true })]) : null, pics = Promise.all([tex(DIR + 'skin.webp?v=' + V, { srgb: true }), tex(DIR + 'hair.webp?v=' + V, { repeat: false }), tex(DIR + 'eye.webp?v=' + V, { srgb: true })]); hp?.catch(() => { }); pics.catch(() => { }); // 네 묶음을 한꺼번에 받는다
   const buf = await bin(DIR + 'runner.bin?v=' + V), jl = new Uint32Array(buf, 0, 1)[0], J = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 4, jl))), B0 = 4 + jl, u8 = new Uint8Array(buf);
-  const hp = HEADS.has(id) ? Promise.all([bin(DIR + 'head.bin?v=' + V), tex(DIR + 'head.webp?v=' + V, { srgb: true })]) : null;
-  const [skin, hair, eye] = await Promise.all([tex(DIR + 'skin.webp?v=' + V, { srgb: true }), tex(DIR + 'hair.webp?v=' + V, { repeat: false }), tex(DIR + 'eye.webp?v=' + V, { srgb: true })]);
+  const [skin, hair, eye] = await pics;
   const geo = {}; for (const g of J.groups) {
     // 바이트 자리끼리 모아 둔 것을 다시 점마다 묶는다
     const n = g.nv, pick = (a, b) => { const o = new Uint8Array(n * (b - a)), w = b - a; for (let k = a; k < b; k++) { const s = B0 + g.v + k * n; for (let i = 0; i < n; i++) o[i * w + k - a] = u8[s + i]; } return o; };
