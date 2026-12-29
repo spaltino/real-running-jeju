@@ -8,7 +8,7 @@ import { ST } from './stages.js';
 import { CAST, WHO, lastWho, whoOf } from './cast.js';
 import { bestTime } from './game.js';
 const errs = [], ce = console.error; console.error = (...a) => { errs.push(((t => t.includes('ERROR:') ? (t.match(/Material Name: .*/) || [''])[0] + ' ' + t.split('\n').filter(l => /ERROR:|^> /.test(l)).slice(0, 8).join('\n') : t.slice(0, 700))(a.map(String).join(' ')))); ce(...a); }; addEventListener('error', e => errs.push(e.message + ' @' + e.filename + ':' + e.lineno)); addEventListener('unhandledrejection', e => errs.push(String(e.reason && e.reason.stack || e.reason)));
-const G = window.RUN = { missing: [], lib: {}, errs }, t0 = performance.now(), only = (Q.arg.get('only') || 'world,place,sky,sea,flora,runner').split(',');
+const G = window.RUN = { missing: [], lib: {}, errs }, t0 = performance.now(), only = (Q.arg.get('only') || 'world,place,sky,sea,flora,runner,mark').split(',');
 const shot = !!Q.arg.get('shot'), ui = shot ? null : new UI(document.getElementById('ui'), Q.phone); const early = !!(ui && window.EARLY); let done = 0; window.homeOff?.();
 // 첫 화면에서 넘어왔으면, 바닷길을 받는 동안 러너부터 고르게 한다. 준비가 끝나면 play.js 가 이어받는다
 const E = G.early = early ? { go: 0 } : null; if (!early) ui?.show('load'); else {
@@ -24,8 +24,8 @@ G.noise = shot ? null : work('noise').catch(() => null); try { F = G.F = await l
 if (ST.mir) document.getElementById('c').style.transform = 'scaleX(-1)'; if (ST.haze) S.light.haze = ST.haze;
 const [az, el] = Q.arg.get('sun') ? Q.arg.get('sun').split(',').map(Number) : ST.sun ? ST.sun(+(Q.arg.get('sk') || 0)) : [84, 31]; S.light.sun(az, el); U.uCl.value.x = +(Q.arg.get('cl') || ST.cl || .22);
 // 부품은 하나가 빠져도 나머지는 돌아간다. 지난번에 고른 사람을 못 불러오면 처음 사람으로 연다
-const part = async (n, f, grow) => { if (!only.includes(n)) return null; try { const m = G.lib[n] = await mod(r => import(`./${n === 'place' && ST.id ? 'scene' : n}.js${r}`)); const o = await f(m); if (grow) await S.grow(o); else S.add(o); tick(); return o; } catch (e) { G.missing.push(n + ': ' + String(e && e.message || e).slice(0, 300)); return null; } };
-[G.world, G.sky, G.sea, G.flora, G.runner] = await Promise.all([part('world', m => m.makeWorld(F)), part('sky', m => m.makeSky(F)), part('sea', m => m.makeSea(F, S)), part('flora', m => m.makeFlora(F)), late ? null : part('runner', m => { const w = Q.arg.get('who') || (shot ? '' : lastWho()); return m.makeRunner(F, { who: w }).catch(e => { if (!w || shot) throw e; return m.makeRunner(F, { who: WHO }); }); })]);
+const part = async (n, f, grow) => { if (!only.includes(n)) return null; try { const m = G.lib[n] = await mod(r => import(`./${n === 'place' && ST.id ? 'scene' : n === 'mark' ? 'mark' + ST.id : n}.js${r}`)); const o = await f(m); if (grow) await S.grow(o); else S.add(o); tick(); return o; } catch (e) { G.missing.push(n + ': ' + String(e && e.message || e).slice(0, 300)); return null; } };
+[G.world, G.sky, G.sea, G.flora, G.runner, G.mark] = await Promise.all([part('world', m => m.makeWorld(F)), part('sky', m => m.makeSky(F)), part('sea', m => m.makeSea(F, S)), part('flora', m => m.makeFlora(F)), late ? null : part('runner', m => { const w = Q.arg.get('who') || (shot ? '' : lastWho()); return m.makeRunner(F, { who: w }).catch(e => { if (!w || shot) throw e; return m.makeRunner(F, { who: WHO }); }); }), ST.id === 1 ? part('mark', m => m.makeYong()) : null]);
 if (!shot && !Q.arg.get('film') && ['world', 'sky', 'sea', 'flora'].some(n => only.includes(n) && !G[n])) fail(...NET);
 if (late && only.includes('runner')) try { G.lib.runner = await mod(r => import('./runner.js' + r)); } catch (e) { fail(...NET, e); }
 G.who = G.runner?.who || (late ? early ? ui.shown : Q.arg.get('who') || lastWho() : null);

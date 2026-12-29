@@ -1,7 +1,7 @@
 // 미리 구워 둔 지형을 읽어 셰이더와 게임이 함께 쓴다
 import { ST } from './stages.js';
 import { T, U, pack, json, clamp, smooth } from './core.js';
-const V = 9;
+const V = 10;
 export async function loadField(base = ST.dir) {
   const jp = json(base + 'world.json?v=' + V), [J, { H, A, B, C }] = await Promise.all([jp, pack(base + 'field.bin?v=' + V, 'field', () => jp)]);
   const { hw, hh, hc, mw, mh, mc, x0, z0 } = J;

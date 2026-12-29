@@ -10,7 +10,7 @@ export const PLACES = ST.places;
 // 단계 이름과 안내. u, d = 빨라지는 키와 느려지는 키(휴대폰은 버튼) 이름
 export const GEARS = [
   ['준비(ready)', (u, d, t) => `${t ? '[빠르게] 버튼을' : '↑ 또는 Shift를'} 한 번 누르면 걷기 시작해요`], ['걷기(walking)', u => `천천히 걸으며 숨을 빠르게 채워요. ${u} 누르면 슬로우 러닝`], ['슬로우 러닝(slow running)', (u, d) => `숨이 그대로 유지돼요. ${u} 누르면 노멀 러닝, ${d} 누르면 걷기`],
-  ['노멀 러닝(normal running)', (u, d) => `숨이 조금씩 줄어요. ${u} 누르면 패스트 러닝, ${d} 누르면 슬로우 러닝`], ['패스트 러닝(fast running)', () => ''], ['숨 고르기(catching breath)', () => '숨을 다 썼어요. 무릎을 짚고 숨을 골라요']];
+  ['노멀 러닝(normal running)', (u, d) => `숨이 조금씩 줄어요. ${u} 누르면 패스트 러닝, ${d} 누르면 슬로우 러닝`], ['패스트 러닝(fast running)', () => ''], ['숨 고르기(catching breath)', () => '숨을 다 썼어요. 무릎을 짚고 숨을 골라요'], ['부딪혔어요', () => '잠깐 숨을 고르고 걷기부터 다시 가요']];
 export class UI {
   constructor(root, touch) {
     this.root = root; this.touch = touch; this.on = {}; root.dataset.touch = touch ? 1 : 0;
@@ -45,7 +45,7 @@ export class UI {
   best(t, name) { this.title.mem = { id: ST.id, s: t ? (name ? name + ' ' : '') + '최고 기록 ' + fmt(t) : '' }; this.title.show(this.sel ?? ST.id); }
   stage(id) { this.sel = id; this.title.show(id); }
   // 고르는 화면의 그림 받기. 지금 보이는 사람부터
-  faces(first, all) { for (const i of all ? IDS : [first]) { const f = this.pick.querySelector(`figure[data-i=${i}]`), im = f.lastElementChild; if (im.src) continue; im.onload = () => { f.firstElementChild.style.backgroundImage = `url(${im.src})`; f.classList.add('ok'); }; im.onerror = () => { im.removeAttribute('src'); }; im.src = `assets/cast/${i}.webp`; } }
+  faces(first, all) { for (const i of all ? IDS : [first]) { const f = this.pick.querySelector(`figure[data-i=${i}]`), im = f.lastElementChild; if (im.src) continue; im.onload = () => { f.firstElementChild.style.backgroundImage = `url(${im.src})`; f.classList.add('ok'); }; im.onerror = () => { im.removeAttribute('src'); }; im.src = `assets/cast/${i}.webp?v=2`; } }
   choose(id, best) { this.go0 = null;
     const c = CAST[id], q = s => this.pick.querySelector(s); this.shown = id; this.faces(id); this.pick.style.setProperty('--tint', c.tint); this.pick.querySelectorAll('figure').forEach(f => f.classList.toggle('on', f.dataset.i === id)); this.pick.querySelectorAll('.tb button').forEach(b => b.setAttribute('aria-pressed', b.dataset.i === id));
     q('.ty').textContent = c.type; q('h2').textContent = c.name; q('.io').textContent = c.intro; this.pick.querySelectorAll('.bs i').forEach((e, i) => { e.style.transform = `scaleX(${c.bars[i]})`; e.parentElement.setAttribute('aria-label', Math.round(c.bars[i] * 100) + '점'); }); q('.pl span').textContent = c.plus; q('.mi span').textContent = c.minus; q('.pb').textContent = best ? '내 최고 기록 ' + fmt(best) : '아직 기록이 없어요'; q('[data-a=run]').textContent = c.name + ((c.name.at(-1).charCodeAt(0) - 44032) % 28 === 0 || (c.name.at(-1).charCodeAt(0) - 44032) % 28 === 8 ? '로' : '으로') + ' 달리기'; const t = q('.tx'); t.classList.remove('on'); void t.offsetWidth; t.classList.add('on');
@@ -54,6 +54,8 @@ export class UI {
   tick(R, ghost) { this.txt('tm', fmt(R.t)); this.txt('fr', String(R.fruit)); this.txt('m', Math.max(0, Math.ceil(R.F.L - R.s)) + ' m'); this.pt = (this.pt ?? 0) + 1; if (this.pt % 12 === 0) this.txt('pc', pace(R.v)); const k = Math.min(1, R.s / R.F.L); this.e.li.style.transform = `scaleX(${k})`; this.e.lb.style.left = k * 100 + '%'; this.e.lg.style.opacity = ghost ? 1 : 0; if (ghost) this.e.lg.style.left = Math.min(1, ghost.s / R.F.L) * 100 + '%'; this.e.br.style.transform = `scaleX(${R.breath / 100})`; if (R.gear === 5) this.txt('gs', `숨을 다 썼어요. ${Math.ceil(R.rest)}초만 숨을 골라요`); const c = R.gear === 5 || R.tired ? 'tired' : R.breath < 28 ? 'low' : ''; if (this.last.bc !== c) this.e.bw.dataset.c = this.last.bc = c; }
   say(t, cls = '') { const e = this.msg; e.textContent = t; e.className = 'msg ' + cls; void e.offsetWidth; e.classList.add('on'); }
   // 지금 단계의 이름과 안내. 바뀔 때마다 이름이 톡 튀어나온다
+  // 잠깐 알리고, 그사이 단계가 바뀌지 않았으면 원래 안내로 돌아간다
+  note(n, t) { const g = this.g; clearTimeout(this.nt); this.nt = setTimeout(() => { if (this.g === g && g) { const x = this.x; this.gear(...g); if (g[0] === 4) this.boost(x); } }, 2600); this.txt('gn', n); this.txt('gs', t); const e = this.hud.querySelector('.gear'); e.classList.remove('on'); void e.offsetWidth; e.classList.add('on'); }
   gear(g, rested) { this.g = [g, rested]; const [n, f] = GEARS[g], t = this.touch, u = t ? '[빠르게]' : '↑', d = t ? '[느리게]' : '↓'; this.txt('gn', n); if (g === 4) this.boost(1.5); else this.txt('gs', g === 0 && rested ? `숨을 절반 되찾았어요. ${t ? '[빠르게] 버튼을' : '↑ 또는 Shift를'} 한 번 누르면 다시 걸어요` : f(u, d, t)); const e = this.hud.querySelector('.gear'); e.dataset.g = g; e.classList.remove('on'); void e.offsetWidth; e.classList.add('on'); }
   // 패스트 러닝이 지금 노멀의 몇 배인지
   boost(x) { this.x = x; const u = this.touch ? '[빠르게]' : '↑'; this.txt('gs', (n => x > (this.top || 2) - .001 ? `최고 속도 ${n(x)}배! ${u} 연타로 유지, 멈추면 노멀로` : `지금 ${n(x)}배! ${u} 연타하면 ${n(this.top || 2)}배까지, 멈추면 노멀로`)(v => v.toFixed(Math.round(v * 100) % 10 ? 2 : 1))); }
@@ -66,5 +68,5 @@ export class UI {
   finger() { if (this.touch) return; this.touch = true; this.root.dataset.touch = 1; if (this.g) { const x = this.x; this.gear(...this.g); if (this.g[0] === 4) this.boost(x); } this.pad.hidden = !/run|count/.test(this.root.dataset.m); }
   view(i) { this.say(VIEWS[i] + ' 보기', 'mini'); }
   picture(b) { this.shotUrl = URL.createObjectURL(b); this.shot.querySelector('img').src = this.shotUrl; const a = this.shot.querySelector('a'); a.href = this.shotUrl; a.hidden = self !== top; this.shot.hidden = false; }
-  result(r, R, name) { const q = s => this.end.querySelector(s); q('.ew').textContent = name + ` · ${ST.name} ${ST.len} 완주`; q('.et').textContent = fmt(r.t); q('.nw').textContent = r.best ? (r.old ? `새 기록! ${(r.old - r.t).toFixed(1)}초 빨라졌어요` : '첫 기록을 세웠어요') : `최고 기록까지 ${(r.t - r.old).toFixed(1)}초`; q('.nw').dataset.b = r.best ? 1 : 0; q('.ep').textContent = '1km ' + pace(R.F.L / r.t); q('.ef').textContent = `${r.fruit} / ${R.items.filter(i => i.t === 'fruit').length}개`; q('.eh').textContent = r.hits + '번'; q('.eb').textContent = fmt(R.best.t); this.best(R.best.t, name); }
+  result(r, R, name) { const q = s => this.end.querySelector(s); q('.ew').textContent = name + ` · ${ST.name} ${ST.len} 완주`; q('.et').textContent = fmt(r.t); q('.nw').textContent = r.best ? (r.old ? `새 기록! ${(r.old - r.t).toFixed(1)}초 빨라졌어요` : '첫 기록을 세웠어요') : `최고 기록까지 ${(r.t - r.old).toFixed(1)}초`; q('.nw').dataset.b = r.best ? 1 : 0; q('.ep').textContent = '1km ' + pace(R.F.L / r.t); q('.ef').textContent = `${r.fruit} / ${R.items.filter(i => i.t === 'fruit').length}개`; q('.eh').textContent = r.hits + '번' + (r.bumps ? ` (사람 ${r.bumps}번)` : ''); q('.eb').textContent = fmt(R.best.t); this.best(R.best.t, name); }
 }

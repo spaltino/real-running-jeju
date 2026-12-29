@@ -58,7 +58,7 @@ function edt(f, w, h) { // 제곱 거리 변환(f 에는 시작값의 제곱)
   for (let x = 0; x < w; x++) { for (let y = 0; y < h; y++) g[y] = f[y * w + x]; run(h); for (let y = 0; y < h; y++) f[y * w + x] = d[y]; } for (let y = 0; y < h; y++) { for (let x = 0; x < w; x++) g[x] = f[y * w + x]; run(w); for (let x = 0; x < w; x++) f[y * w + x] = d[x]; }
 }
 function blur(a, w, h, r, n = 3) { const b = new Float32Array(a.length), k = 1 / (2 * r + 1), at = (i, m) => i < 0 ? 0 : i >= m ? m - 1 : i; for (; n--;) { for (let y = 0; y < h; y++) { let s = 0; const o = y * w; for (let i = -r; i <= r; i++) s += a[o + at(i, w)]; for (let x = 0; x < w; x++) { b[o + x] = s * k; s += a[o + at(x + r + 1, w)] - a[o + at(x - r, w)]; } } for (let x = 0; x < w; x++) { let s = 0; for (let i = -r; i <= r; i++) s += b[at(i, h) * w + x]; for (let y = 0; y < h; y++) { a[y * w + x] = s * k; s += b[at(y + r + 1, h) * w + x] - b[at(y - r, h) * w + x]; } } } return a; }
-const IN = 160, IC = ST.id === 2 ? 4.5 : 3; // 형제섬 둘레: 160칸, 3m
+const IN = 160, IC = ST.id === 2 ? 9.4 : 3; // 형제섬 둘레: 160칸, 3m (성산일출봉은 훨씬 커서 9.4m)
 async function shoreMap(F) {
   const mc = F.J.mc * (lo ? 2 : 1), w = Math.floor(F.J.mw * F.J.mc / mc), h = Math.floor(F.J.mh * F.J.mc / mc), n = w * h, H = new Float32Array(n), D = new Float32Array(n), W = new Float32Array(n);
   for (let j = 0, k = 0; j < h; j++, j % 8 || await breath()) for (let i = 0; i < w; i++, k++) { const x = F.x0 + i * mc, z = F.z0 + j * mc; H[k] = F.height(x, z); W[k] = H[k] < 0 ? 1 : 0; }
@@ -104,6 +104,8 @@ vec4 surf(float g,vec2 q,float e){float p=g/${SURF.L.toFixed(1)}+uT/${SURF.T.toF
 // 얕은 곳에서 잦아드는 파도: 크기별로 물 깊이 d 에 따라
 vec3 calm(float d){d=max(d,0.);return vec3(clamp(d*.16,.06,1.),clamp(.12+d*.42,0.,1.),clamp(.30+d*1.3,0.,1.));}
 `;
+// 월정 바다(코스 3)만: 물가에서 먼바다까지의 거리로 색 띠를 짓는다. 하얀 모래 위 얕은 물 → 에메랄드 → 짙은 남색 수평선. uTw = 가까운 풍력발전기 [x, z, 크기, 있음]
+const S3 = ST.id === 3, NT = lo ? 2 : 4; if (S3) U.uTw = v(Array.from({ length: NT }, () => new T.Vector4()));
 export async function makeSea(F, stage) {
   const R = stage.R, W = new Waves(R), M = await shoreMap(F), rt0 = R.getRenderTarget();
   const foam = new T.WebGLRenderTarget(lo ? 512 : 1024, lo ? 512 : 1024, { depthBuffer: false, wrapS: T.RepeatWrapping, wrapT: T.RepeatWrapping, minFilter: T.LinearMipmapLinearFilter, magFilter: T.LinearFilter, generateMipmaps: true }); foam.texture.anisotropy = 2; R.setRenderTarget(foam); quad(FOAM).render(R); R.setRenderTarget(rt0);
@@ -116,7 +118,7 @@ export async function makeSea(F, stage) {
 void vert(inout vec3 P,inout vec3 N){float a=uGr.x+position.x*uGr.y,t=position.z,k=.9,r=t<k?uGr.z*pow(700./uGr.z,t/k):700.*pow(12.7,(t-k)/(1.-k)),sp=r*max(log(700./uGr.z)/(k*${NR}.),2.*uGr.y/${NA}.);
  vec2 q=uCam.xz+vec2(sin(a),-cos(a))*r;vQ=q;vec4 s=shr(q);vec3 c=calm(s.x>30.?20.:-hgt(q));vec3 d=textureLod(uA0,q/${LS[0].toFixed(2)},max(log2(sp*${(N / LS[0]).toFixed(4)}),0.)).xyz*c.x;d+=textureLod(${lo ? 'uA0' : 'uB0'},q/${LS[lo ? 0 : 1].toFixed(2)},max(log2(sp*${(N / LS[lo ? 0 : 1]).toFixed(4)}),0.)).xyz*c.y*${lo ? '0.' : '1.'};
  P=vec3(q.x+d.x,d.y,q.y+d.z);if(s.y<36.){float n=(textureLod(uFo,q/31.,1.).b-.5)*5.;vec4 S=surf(s.y+n,q,s.z);P.y+=(S.x+S.y*(textureLod(uFo,q/4.7+uT*.03,2.).b-.45)*1.1)*smoothstep(6.,2.,sp);}N=vec3(0,1,0);}`,
-    frag: `${COMMON}uniform sampler2D uFo;
+    frag: `${COMMON}uniform sampler2D uFo;${S3 ? `uniform vec4 uTw[${NT}];` : ''}
 // 물에 비친 검은 바위와 형제섬: 비친 눈길이 땅에 걸리는지 높이 지도에서 몇 걸음 더듬는다. 물결이 거칠수록(sg) 흐리게 번진다
 float mirror(vec2 q,vec3 r,float sg,float sd,float D){float l=max(length(r.xz),.05),o=0.;vec2 d=r.xz/l;float e=r.y/l,sp=.05+sg*.75;
  if(sd<75.&&D<600.){float t=1.6;for(int i=0;i<6;i++){float h=textureLod(uSh,((q+d*t-uSg.xy)/uSg.z+.5)/vec2(textureSize(uSh,0)),0.).w;o=max(o,smoothstep(-sp,sp,h/t-e)*step(.05,h));t*=1.9;}}
@@ -138,17 +140,18 @@ vec4 frag(){vec3 V=uCam-vP;float D=length(V);V/=D;vec2 q=vQ;vec4 s=shr(q);float 
  {float tl=-dot(sl,Vh)+tv,t1=sqrt(tl*tl+.09*var+.0004);sl-=Vh*(t1-tl)*smoothstep(12.,70.,D);}vec3 N0=normalize(vec3(-sl.x,1.,-sl.y));float mt=var/(tv+.8*sg);vec3 N=normalize(vec3(-sl+Vh*mt,1.).xzy);float nv=dot(N,V);if(nv<.04)N=normalize(N+V*(.04-nv)*1.2);
  float cv=clamp(dot(N0,V),.0,1.);cv=max(cv,.35*sg);float F=.02+.98*pow(1.-cv,5.*exp(-2.69*sg))/(1.+22.7*sg*sqrt(sg));
  vec3 L=uSun,Rf=reflect(-V,N);Rf.y=abs(Rf.y)+.015;Rf=normalize(Rf);vec3 rc=sky(Rf);${lo ? '' : 'float oc=mirror(q,Rf,sg,s.x,D);rc*=mix(.4,1.,smoothstep(-1.5,3.5,s.x));rc=mix(rc,(uSunC*sh*.10+ambient(vec3(0.,.3,0.))*.55)*vec3(.075,.078,.066),oc);'}
- // 해가 비쳐 반짝이는 물비늘: 해를 비추는 기울기를 가진 물결이 화소 안에 얼마나 있는가
+ ${S3 ? `{vec2 rh=normalize(Rf.xz+1e-5);float re=Rf.y/max(length(Rf.xz),.05);for(int i=0;i<${NT};i++){vec4 w=uTw[i];vec2 o=w.xy-q;float l=dot(o,rh);if(l<4.||w.w<.5)continue;float y=l*re,e=abs(o.x*rh.y-o.y*rh.x),b=.4+l*sg*.35,wd=mix(3.4,1.7,clamp(y/80.,0.,1.))*w.z,k=smoothstep(wd+b,max(wd-b,0.)-.01,e)*min(1.,wd/b*1.3)*smoothstep(88.,78.,y);vec3 tc=mix(vec3(.62,.40,.08),vec3(.78,.80,.80),smoothstep(11.,16.,y))*(uSunC*sh*.16+ambient(vec3(0.,.3,0.))*.8);rc=mix(rc,tc,k*.85);}}` : ''}// 해가 비쳐 반짝이는 물비늘: 해를 비추는 기울기를 가진 물결이 화소 안에 얼마나 있는가
  vec3 H=normalize(V+L);vec2 dh=-H.xz/max(H.y,.05)-sl;float gl=exp(-.5*dot(dh,dh)/var)/(6.2832*var)/(4.*pow(max(H.y,.2),4.)*(V.y+.8*sg));float Fh=.02+.98*pow(1.-max(dot(V,H),0.),5.);vec3 sun=uSunC*sh,glint=sun*Fh*min(gl,160.)*.72;
  // 물속: 깊을수록 파랗게 잠기고, 얕으면 바닥이 청록으로 비친다
- vec3 am=ambient(vec3(0,1,0)),E=sun*max(L.y,0.)*.96+am*PI*.9;float iv=1./sqrt(1.-(1.-V.y*V.y)/1.78),il=1./sqrt(1.-(1.-L.y*L.y)/1.78),pth=max(dep*1.25+vP.y*.5+smoothstep(3.,30.,s.x)*8.,0.);vec3 Tw=exp(-vec3(.42,.092,.058)*pth*(iv+il)*.5*1.15);
+ vec3 am=ambient(vec3(0,1,0)),E=sun*max(L.y,0.)*.96+am*PI*.9;float iv=1./sqrt(1.-(1.-V.y*V.y)/1.78),il=1./sqrt(1.-(1.-L.y*L.y)/1.78),pth=max(dep*1.25+vP.y*.5+smoothstep(3.,30.,s.x)*8.,0.);${S3 ? `float od=s.x+26.*(g1-.5)+90.*(g2-.5)*smoothstep(20.,120.,s.x);if(D>150.||s.x>80.)od=max(od,q.x-${(F.x1 - 170).toFixed(1)}+.42*max(${F.z0.toFixed(1)}-q.y,0.)+110.*(g2-.5));float navy=smoothstep(110.,330.,od);pth=min(pth,.35+.030*max(od,0.)+.00006*od*od)+navy*14.;` : ''}vec3 Tw=exp(-vec3(.42,.092,.058)*pth*(iv+il)*.5*1.15);
  vec3 bot=vec3(0.);if(pth<18.){float bn=texture(uFo,q/23.).b,bf=texture(uFo,q/4.1).r,bg=texture(uFo,q.yx/1.7).b;bot=mix(${ST.id === 3 ? 'vec3(.045,.060,.050),vec3(.66,.60,.47)' : ST.id === 2 ? 'vec3(.030,.034,.018),vec3(.27,.245,.18)' : 'vec3(.022,.026,.019),vec3(.115,.120,.085)'},smoothstep(${ST.id === 3 ? '.22,.50' : '.42,.70'},bn*.7+bf*.25+bg*.18-.02))*mix(.75,1.2,bg)*smoothstep(18.,9.,pth);}
- vec3 body=E/PI*(vec3(.0044,.0285,.0690)*(1.-Tw)*mix(.8,1.15,gust*.8)+bot*Tw*.8);
+ vec3 body=E/PI*(${S3 ? 'mix(vec3(.0060,.1080,.1130)*mix(.72,1.12,smoothstep(.36,.60,g1*.6+g2*.4)),vec3(.0022,.0150,.0530),navy)' : 'vec3(.0044,.0285,.0690)'}*(1.-Tw)*mix(.8,1.15,gust*.8)+bot*Tw*.8);
  float cr=clamp(vP.y*.9+.15,0.,1.5);body+=sun*vec3(.002,.030,.034)*cr*cr*pow(max(dot(-V.xz,L.xz)/max(length(L.xz),.1),0.),2.)*(1.-Fh);
  // 거품: 양(cov)을 여러 까닭에서 모은 뒤, 사라지는 차례가 적힌 무늬로 깎아 그물처럼 뚫린 모양을 만든다
  float cov=0.,mist=0.;if(s.y<36.){float n1=texture(uFo,q/43.+uT*.002).b-.5,n2=texture(uFo,q/11.-uT*.004).b-.5,sd=s.x,nr=exp(-max(sd+n2*2.4,0.)*.75),life=exp(-S.w*.42);
   float st=texture(uFo,vec2(q.x*.9+q.y*.25,q.y)/vec2(19.,31.)+uT*vec2(.0021,.0009)).a,far=smoothstep(30.,6.,s.y+n1*14.);
   cov=S.y*1.35+S.z*life*(.40+1.5*n1+.5*n2)+(nr*(.30+1.1*n2+.45*S.z*life+.40*S.y)+far*(.10+.35*max(n1,-.2))+smoothstep(.50,.90,st)*far*.36)*s.z;cov*=smoothstep(36.,24.,s.y)*mix(1.,smoothstep(11.,1.,s.y)*mix(.12,.60,smoothstep(.40,.66,texture(uFo,q/97.+uT*.003).b)),smoothstep(450.,900.,D));mist=clamp(S.y*.6+S.z*life*.55+nr*.3*s.z+far*.12,0.,1.);}
+ ${S3 ? `for(int i=0;i<${NT};i++){vec4 w=uTw[i];float r=length(q-w.xy)/max(w.z,.1);if(r<30.&&w.w>.5)cov+=smoothstep(17.,7.,r+7.*(texture(uFo,q/19.+uT*.006).b-.5))*(.16+.55*texture(uFo,q/11.-uT*.011).b);}` : ''}
  cov+=(${lo ? 'w0*.8' : 'w0*.45+w1*.8*smoothstep(-.1,.5,vP.y)'})*smoothstep(.55,1.1,gust)*c.x;
  float lod=log2(max(length(dFdx(q)),length(dFdy(q)))*160.+1.),foam=0.,rel=1.;vec3 Nf=normalize(vec3(-sl.x,${lo ? '1.7' : '1.1'},-sl.y));if(cov>.01){
   vec4 f1=texture(uFo,vec2(q.x,q.y*.72)/6.1+vec2(0.,uT*.004)),f2=texture(uFo,vec2(q.y*.8,-q.x)/2.05),f3=texture(uFo,(q.xy+q.yx*vec2(.4,-.4))/.74);float h=clamp(f1.r*.62+f2.r*.36+f3.r*.09-.05,0.,1.),x=h-1.+min(cov,1.1),wd=mix(.05,.42,smoothstep(2.,7.5,lod));

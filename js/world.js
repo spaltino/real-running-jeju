@@ -2,7 +2,7 @@
 import { ST, glv } from './stages.js';
 import { T, U, Q, mat, cast, bin, tex, pack, later, rest, idle, clamp, smooth, rng } from './core.js';
 import { FullScreenQuad } from '../vendor/postprocessing/Pass.js';
-const TV = new T.Vector3(), KD = Q.lo ? 75 : 120, V = 8, v = x => ({ value: x }), DIR = ST.dir, lo = Q.lo;
+const TV = new T.Vector3(), KD = Q.lo ? 75 : 120, V = 9, v = x => ({ value: x }), DIR = ST.dir, lo = Q.lo;
 // ---------- 재료 ----------
 const quad = (R, w, h, fs, un, o = {}) => { const rt = new T.WebGLRenderTarget(w, h, { depthBuffer: false, minFilter: T.LinearMipmapLinearFilter, magFilter: T.LinearFilter, generateMipmaps: true, wrapS: T.RepeatWrapping, wrapT: T.RepeatWrapping, anisotropy: lo ? 2 : 4, ...o }), q = new FullScreenQuad(new T.ShaderMaterial({ glslVersion: T.GLSL3, uniforms: un, vertexShader: 'out vec2 u;void main(){u=uv;gl_Position=vec4(position.xy,0.,1.);}', fragmentShader: 'precision highp float;in vec2 u;out vec4 o;' + fs, depthTest: false, depthWrite: false, toneMapped: false })), old = R.getRenderTarget(); R.setRenderTarget(rt); q.render(R); R.setRenderTarget(old); q.dispose(); rt.texture.userData.rt = rt; return rt.texture; };
 // 회색 넷이 2x2 로 붙은 사진을 네 채널 그림 하나로 푼다
@@ -71,7 +71,7 @@ function makeKit(kb, pl, BU, group, F) {
 }
 // ---------- 새 코스의 길 겉면과 모래 ----------
 // uPs = 시작, 끝(길 위 거리 m), 종류, 반너비. 1 조각 포장 2 붉은 벽돌 3 납작돌 4 모래 5 보도블록
-const NP = ST.ps?.length || 0, SAND = ST.id === 2 ? '#b9a88c' : '#d3c3ab', PAVE = !NP ? '' : /* glsl */`uniform vec4 uPs[${NP}];
+const NP = ST.ps?.length || 0, SAND = ST.id === 2 ? '#b9a88c' : ST.id === 3 ? '#ebe5da' : '#d3c3ab', PAVE = !NP ? '' : /* glsl */`uniform vec4 uPs[${NP}];
 // 불규칙한 돌판: x 이음매까지 거리(칸), yz 돌마다 다른 수
 vec3 slab(vec2 p){vec2 i=floor(p),f=p-i,mg,mr,id;float m=9.;for(int y=-1;y<=1;y++)for(int x=-1;x<=1;x++){vec2 g=vec2(x,y),r=g+.18+.64*h22(i+g)-f;float d=dot(r,r);if(d<m){m=d;mr=r;mg=g;}}id=h22(i+mg+5.);m=9.;for(int y=-2;y<=2;y++)for(int x=-2;x<=2;x++){vec2 g=mg+vec2(x,y),r=g+.18+.64*h22(i+g)-f;vec2 e=r-mr;if(dot(e,e)>1e-4)m=min(m,dot(.5*(mr+r),normalize(e)));}return vec3(m,id);}
 void pave(int k,float s,float d,float D,float px,float n1,float n2,vec4 tf,inout vec3 c,inout vec2 G,inout float cav,inout float r){

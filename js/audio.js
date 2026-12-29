@@ -24,6 +24,18 @@ export class Sound {
   land() { if (this.x) { this.puff({ f: 160, f2: 60, l: .15, v: .5, q: .9, t: 'lowpass', b: this.pink, r: 1.4 }); this.puff({ f: 1900, l: .08, v: .12 }); } }
   fruit(n = 0) { if (!this.x) return; const m = [523.25, 587.33, 659.25, 783.99, 880][n % 5]; this.note(m * 2, { v: .055, l: .45 }); this.note(m * 3, { v: .022, l: .3, d: .05 }); this.note(m * 4, { v: .010, l: .22, d: .05 }); }
   hit() { if (this.x) { this.puff({ f: 240, f2: 70, l: .22, v: .8, q: .8, t: 'lowpass', b: this.pink, r: 1.3 }); for (let i = 0; i < 4; i++) this.puff({ f: 1500 + Math.random() * 1800, l: .05, v: .10, d: .05 + i * .06 + Math.random() * .03, p: Math.random() - .5 }); } }
+  // 사람과 부딪힘: 옷과 옷이 툭, 내 숨이 훅, 상대의 짧은 놀란 소리. p = 상대가 있는 쪽(-1~1, 바다 쪽 +), who = 몸 이름
+  bump(p, who, k = 1) {
+    if (!this.x) return; p = clamp(p, -1, 1) * .55 * (ST.mir ? -1 : 1); this.puff({ f: 190, f2: 62, l: .17, v: .62 * k, q: .8, t: 'lowpass', b: this.pink, r: 1.2, p: p * .5 }); this.puff({ f: 700, f2: 380, l: .10, v: .11 * k, q: .6, d: .008, p: p * .7 }); this.puff({ f: 2300, l: .09, v: .030, q: .5, d: .02, a: .02, p });
+    const f = this.voice.f; this.puff({ f: 1250 * f, f2: 620 * f, l: .26, v: .13, q: 1.3, d: .05, a: .03 }); this.puff({ f: 2500 * f, f2: 1500 * f, l: .16, v: .025, q: 1, d: .05, a: .03 }); this.oh(who, p);
+  }
+  // 말이 아닌 짧은 "어" 소리: 목청(톱니파)을 입 모양 셋으로 거른다
+  oh(who, p) {
+    const { x } = this, girl = who === 'girl', wom = girl || /woman|crew_b/.test(who), f0 = girl ? 370 : wom ? 245 : 138, k = girl ? 1.28 : wom ? 1.14 : 1, t = x.currentTime + .09, l = girl ? .20 : .24, s = x.createOscillator(), g = x.createGain(), q = x.createStereoPanner(), w = x.createGain(), r = .96 + Math.random() * .08; s.type = 'sawtooth'; s.frequency.setValueAtTime(f0 * r, t); s.frequency.linearRampToValueAtTime(f0 * r * 1.32, t + .06); s.frequency.exponentialRampToValueAtTime(f0 * r * .86, t + l);
+    for (const [f, v, b] of [[620, 1, 6], [1050, .55, 8], [2650, .12, 9]]) { const e = x.createBiquadFilter(), a = x.createGain(); e.type = 'bandpass'; e.frequency.value = f * k; e.Q.value = b; a.gain.value = v; s.connect(e).connect(a).connect(g); } g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(.17, t + .025); g.gain.setValueAtTime(.17, t + .07); g.gain.exponentialRampToValueAtTime(1e-4, t + l); q.pan.value = p; w.gain.value = .3; g.connect(q).connect(this.out); q.connect(w).connect(this.rv); s.start(t); s.stop(t + l + .03); this.puff({ f: 1500 * k, l: .12, v: .02, q: .8, d: .09, a: .03, p });
+  }
+  // 닿을 듯 스쳐 지나갈 때의 옅은 바람
+  whoosh(p, v) { if (this.x && this.on) this.puff({ f: 420, f2: 900, l: .26, v: .030 * clamp((v - 1.5) / 5, 0, 1), q: .6, a: .09, p: clamp(p, -1, 1) * .6 * (ST.mir ? -1 : 1), b: this.pink }); }
   count(n) { if (this.x) this.note(n > 0 ? 620 : 930, { v: n > 0 ? .11 : .15, l: n > 0 ? .16 : .5, t: 'triangle', w: .5 }); }
   mark() { if (this.x) [659.25, 987.77].forEach((f, i) => this.note(f, { v: .06, l: .7, d: i * .1 })); }
   finish(best) { if (this.x) (best ? [392, 523.25, 659.25, 783.99, 1046.5] : [392, 493.88, 587.33, 783.99]).forEach((f, i) => { this.note(f, { v: .085, l: 2.2, d: i * .13, t: 'triangle' }); this.note(f * 2, { v: .02, l: 1.4, d: i * .13 }); }); }
