@@ -1,5 +1,5 @@
 // 무대: 그리는 순서를 맡는다. 그림자 -> 장면 -> 마무리
-import { T, U, Q, GL, CAST, idle, beat, rest } from './core.js';
+import { T, U, Q, GL, CAST, idle, beat, rest, trace } from './core.js';
 import { Light } from './light.js';
 import { Post } from './post.js';
 export class Stage {
@@ -15,7 +15,7 @@ export class Stage {
     const { R, cam } = this, seen = this.seen ??= new Set(), all = [], say = typeof roots[0] === 'function' ? roots.shift() : null, slow = m => { const p = R.properties.get(m).currentProgram; return p && !p.isReady(); }, wait = async (mm, ms) => { const t = performance.now(); while (performance.now() - t < ms && !this.late() && mm.some(slow)) await new Promise(r => setTimeout(r, 4)); };
     for (const [root, rt] of roots) { const L = []; root.traverse(o => { if (o.material && !seen.has(o.material)) { seen.add(o.material); L.push(o); } }); for (let i = 0; i < L.length; i += 4) all.push([root, rt, L.slice(i, i + 4)]); }
     // 한 묶음에 2초까지만 기다리고 넘어간다. 덜 된 것은 뒤에서 계속 만들어지니 끝에 한 번 더 모아 기다린다
-    const left = []; for (const [i, [root, rt, L]] of all.entries()) { say?.(i / all.length); const old = R.getRenderTarget(); R.setRenderTarget(rt); const mm = L.map(o => { const k = o.children; o.children = []; try { R.compile(o, cam, root); } finally { o.children = k; } return o.material; }); R.setRenderTarget(old); await wait(mm, this.skipped ? 200 : 2000); left.push(...mm.filter(slow)); await beat(); if (R.getContext().isContextLost()) return; }
+    const left = []; for (const [i, [root, rt, L]] of all.entries()) { say?.(i / all.length); if (say) trace('셰이더 ' + L.map(o => o.material.name || 'quad').join(', ')); const old = R.getRenderTarget(); R.setRenderTarget(rt); const mm = L.map(o => { const k = o.children; o.children = []; try { R.compile(o, cam, root); } finally { o.children = k; } return o.material; }); R.setRenderTarget(old); await wait(mm, this.skipped ? 200 : 2000); left.push(...mm.filter(slow)); await beat(); if (R.getContext().isContextLost()) return; }
     if (left.length) { console.info('[준비] 늦는 셰이더', left.length); await wait(left, this.skipped ? 1000 : 6000); }
   }
   // 나중에 온 부품을 무대에 올린다: 숨긴 채 그래픽 코드를 준비하고, 한 번에 조금씩(약 300KB) 드러낸다
@@ -31,9 +31,9 @@ export class Stage {
   // say(단계 이름, 0~1), ms = 다 합쳐 쓸 시간, quit = 시간을 넘기면 그만두고 false 를 돌려준다(가벼운 화질로 다시 열기)
   async prime({ say = () => { }, ms = 20000, quit = false } = {}) {
     const { cam, gl } = this; this.end = performance.now() + ms; const over = () => gl.isContextLost() || quit && this.late(); try {
-      this.scene.updateMatrixWorld(); const p = this.post, qs = (...q) => { const s = new T.Scene(); s.children = q.map(k => k._mesh); return s; }; await this.ready(k => say('셰이더 준비 중', k * .5), [this.scene, p.rt], [CAST, this.light.cas[0].rt], [qs(p.qA, p.qB, p.qD, p.qU, p.qE), p.ha], [qs(p.qF), null]);
-      const M = [...this.mods]; for (const [i, m] of M.entries()) { if (over()) return false; const t = k => say(m.warm ? '하늘 그리는 중' : '바닷길 그리는 중', .5 + .4 * (i + k) / M.length); t(0); if (m.warm) await m.warm(cam, this, t); m.update?.(cam, 1 / 60, this); await this.calm(); }
-      if (over()) return false; say('그림자 그리는 중', .92); this.light.shadows(cam, this.foc); await this.calm(); return !over();
+      this.scene.updateMatrixWorld(); const p = this.post, qs = (...q) => { const s = new T.Scene(); s.children = q.map(k => k._mesh); return s; }; await this.ready(k => say('셰이더 준비 중', k * .5), [this.scene, p.rt], [CAST, this.light.cas[0].rt], [qs(p.qA, p.qB, p.qD, p.qU, p.qE), p.ha], [qs(p.qF), null], [qs(...this.mods.flatMap(m => m.codes || [])), p.ha]);
+      const M = [...this.mods]; for (const [i, m] of M.entries()) { if (over()) return false; const t = k => say(m.warm ? '하늘 그리는 중' : '바닷길 그리는 중', .5 + .4 * (i + k) / M.length); t(0); trace('부품 ' + (m.warm ? '하늘' : m.group?.name || i)); if (m.warm) await m.warm(cam, this, t); m.update?.(cam, 1 / 60, this); await this.calm(); }
+      if (over()) return false; say('그림자 그리는 중', .92); trace('그림자'); this.light.shadows(cam, this.foc); await this.calm(); return !over();
     } finally { this.skipped = this.late(); this.end = undefined; }
   }
   frame(dt, o = {}) {

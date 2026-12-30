@@ -1,5 +1,5 @@
 // 시작점: 재료를 읽고 무대를 차린다
-import { T, U, Q, mod, NETS, GPU, gl0, beat, gfx, later, work } from './core.js';
+import { T, U, Q, mod, NETS, GPU, gl0, beat, gfx, later, work, trace } from './core.js';
 import { Stage } from './stage.js';
 import { loadField } from './field.js';
 import { shoot } from './shot.js';
@@ -19,12 +19,12 @@ const E = G.early = early ? { go: 0 } : null; if (!early) ui?.show('load'); else
 const fail = (a, b, e) => { if (e) ce(e); window.fail?.(a, b); throw e || Error(a); }, NET = ['바닷길을 다 불러오지 못했어요', '인터넷 연결을 확인하고 다시 시도해 주세요.'];
 const HOW = Q.phone ? '브라우저를 완전히 껐다 켠 뒤 다시 열어 주세요.' : '브라우저를 완전히 껐다 켠 뒤 다시 열어 주세요. 그래도 안 되면 브라우저 설정에서 그래픽 가속이 켜져 있는지 봐 주세요.';
 let S, F; G.gpu = GPU; try { S = G.S = new Stage(document.getElementById('c')); } catch (e) { fail('3D 화면을 열지 못했어요', HOW + ' [' + (gl0.why || e.message || '까닭 모름') + ' · ' + (GPU || '그래픽 이름 없음') + ']', e); }
-document.getElementById('c').addEventListener('webglcontextlost', e => { e.preventDefault(); if (!shot) { gfx.lost(); window.fail?.('그래픽이 끊겼어요', '다음에는 더 가벼운 화질로 열어요. ' + HOW + ' 최고 기록은 그대로 남아 있어요.'); } });
+document.getElementById('c').addEventListener('webglcontextlost', e => { e.preventDefault(); if (!shot) { gfx.lost(); window.fail?.('그래픽이 끊겼어요', '다음에는 더 가벼운 화질로 열어요. ' + HOW + ' 최고 기록은 그대로 남아 있어요.' + (gl0.at ? ' [멈춘 곳: ' + gl0.at + ']' : '')); } });
 G.noise = shot ? null : work('noise').catch(() => null); try { F = G.F = await loadField(); } catch (e) { fail(...NET, e); } tick();
 if (ST.mir) document.getElementById('c').style.transform = 'scaleX(-1)'; if (ST.haze) S.light.haze = ST.haze;
 const [az, el] = Q.arg.get('sun') ? Q.arg.get('sun').split(',').map(Number) : ST.sun ? ST.sun(+(Q.arg.get('sk') || 0)) : [84, 31]; S.light.sun(az, el); U.uCl.value.x = +(Q.arg.get('cl') || ST.cl || .22);
 // 부품은 하나가 빠져도 나머지는 돌아간다. 지난번에 고른 사람을 못 불러오면 처음 사람으로 연다
-const part = async (n, f, grow) => { if (!only.includes(n)) return null; try { const m = G.lib[n] = await mod(r => import(`./${n === 'place' && ST.id ? 'scene' : n === 'mark' ? 'mark' + ST.id : n}.js${r}`)); const o = await f(m); if (grow) await S.grow(o); else S.add(o); tick(); return o; } catch (e) { G.missing.push(n + ': ' + String(e && e.message || e).slice(0, 300)); return null; } };
+const part = async (n, f, grow) => { if (!only.includes(n)) return null; try { if (!shot && !grow) trace('만들기 ' + n); const m = G.lib[n] = await mod(r => import(`./${n === 'place' && ST.id ? 'scene' : n === 'mark' ? 'mark' + ST.id : n}.js${r}`)); const o = await f(m); if (grow) await S.grow(o); else S.add(o); tick(); return o; } catch (e) { G.missing.push(n + ': ' + String(e && e.message || e).slice(0, 300)); return null; } };
 [G.world, G.sky, G.sea, G.flora, G.runner, G.mark] = await Promise.all([part('world', m => m.makeWorld(F)), part('sky', m => m.makeSky(F)), part('sea', m => m.makeSea(F, S)), part('flora', m => m.makeFlora(F)), late ? null : part('runner', m => { const w = Q.arg.get('who') || (shot ? '' : lastWho()); return m.makeRunner(F, { who: w }).catch(e => { if (!w || shot) throw e; return m.makeRunner(F, { who: WHO }); }); }), ST.id === 1 ? part('mark', m => m.makeYong()) : null]);
 if (!shot && !Q.arg.get('film') && ['world', 'sky', 'sea', 'flora'].some(n => only.includes(n) && !G[n])) fail(...NET);
 if (late && only.includes('runner')) try { G.lib.runner = await mod(r => import('./runner.js' + r)); } catch (e) { fail(...NET, e); }
@@ -40,5 +40,5 @@ G.sim = (dt, a = {}) => { G.runner?.set?.({ ...G.pos, speed: a.speed ?? 4.2, sta
 if (!shot) { gfx.open(); addEventListener('pagehide', () => gfx.done()); const ok = await S.prime({ say: G.say, ms: +(Q.arg.get('prime') || 20000), quit: !Q.lo }); if (S.gl.isContextLost()) throw Error('그래픽이 끊김');
   // 고화질 준비가 너무 오래 걸리면 가벼운 화질로 한 번만 다시 연다(q=lo 가 붙으니 되풀이되지 않는다). 가벼운 화질에서는 남은 기다림을 건너뛰고 그대로 간다
   if (!ok && !Q.lo) { console.info('[준비] 오래 걸려 가벼운 화질로 다시 엶'); gfx.done(); try { sessionStorage.setItem('real-running-jeju-go', 1); if (E?.go) sessionStorage.setItem('real-running-jeju-run', ui.shown); } catch { } const u = new URL(location.href); u.searchParams.set('q', 'lo'); location.replace(u); await new Promise(() => { }); }
-  G.say('출발선 그리는 중', .95); await beat(); }
+  G.say('출발선 그리는 중', .95); trace('출발선 첫 장면'); await beat(); }
 if (shot) await shoot(G, errs); else try { await (await mod(r => import('./play.js' + r))).play(G, ui); } catch (e) { fail(...NET, e); }

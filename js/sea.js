@@ -1,5 +1,5 @@
 // 바다: 바람이 만드는 파도를 크기별로 나눠 계산하고(푸리에 변환, GPU), 물가에서는 바위에 부서지는 흰 파도를 얹는다
-import { T, U, Q, mat, clamp, breath, smooth, rng } from './core.js';
+import { T, U, Q, mat, clamp, breath, smooth, rng, D3D, pattern } from './core.js';
 import { TILE } from './clouds.js';
 import { ST } from './stages.js';
 import { FullScreenQuad } from '../vendor/postprocessing/Pass.js';
@@ -108,7 +108,7 @@ vec3 calm(float d){d=max(d,0.);return vec3(clamp(d*.16,.06,1.),clamp(.12+d*.42,0
 const S3 = ST.id === 3, NT = lo ? 2 : 4; if (S3) U.uTw = v(Array.from({ length: NT }, () => new T.Vector4()));
 export async function makeSea(F, stage) {
   const R = stage.R, W = new Waves(R), M = await shoreMap(F), rt0 = R.getRenderTarget();
-  const foam = new T.WebGLRenderTarget(lo ? 512 : 1024, lo ? 512 : 1024, { depthBuffer: false, wrapS: T.RepeatWrapping, wrapT: T.RepeatWrapping, minFilter: T.LinearMipmapLinearFilter, magFilter: T.LinearFilter, generateMipmaps: true }); foam.texture.anisotropy = 2; R.setRenderTarget(foam); quad(FOAM).render(R); R.setRenderTarget(rt0);
+  let foam; if (lo || D3D) { foam = { texture: await pattern('foam') }; foam.texture.anisotropy = 2; } else { foam = new T.WebGLRenderTarget(lo ? 512 : 1024, lo ? 512 : 1024, { depthBuffer: false, wrapS: T.RepeatWrapping, wrapT: T.RepeatWrapping, minFilter: T.LinearMipmapLinearFilter, magFilter: T.LinearFilter, generateMipmaps: true }); foam.texture.anisotropy = 2; R.setRenderTarget(foam); quad(FOAM).render(R); R.setRenderTarget(rt0); }
   const u = { uSh: v(M.t), uSg: v(new T.Vector4(F.x0, F.z0, M.mc, M.h)), uIs: v(new T.Vector4(0, 0, 1, 0)), uA0: v(null), uA1: v(null), uB1: v(null), uFo: v(foam.texture), uGr: v(new T.Vector4(0, 1, 3, 0)) }; if (!lo) Object.assign(u, { uB0: v(null), uC1: v(null) });
   // 카메라를 둘러싼 부채꼴 그물. 가까울수록 촘촘하고 수평선까지 닿는다
   const NA = lo ? 128 : 256, NR = lo ? 110 : 208, pos = new Float32Array((NA + 1) * (NR + 1) * 3), idx = new Uint32Array(NA * NR * 6); for (let j = 0, k = 0; j <= NR; j++) for (let i = 0; i <= NA; i++, k += 3) { pos[k] = i / NA * 2 - 1; pos[k + 2] = j / NR; } for (let j = 0, k = 0; j < NR; j++) for (let i = 0; i < NA; i++) { const a = j * (NA + 1) + i, b = a + NA + 1; idx.set([a, a + 1, b, b, a + 1, b + 1], k); k += 6; }

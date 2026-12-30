@@ -6,21 +6,27 @@ const q = new URLSearchParams(location.search), phone = /iPhone|iPad|Android|Mob
 // 화질: hi = 컴퓨터, lo = 휴대폰. 주소에 ?q=lo 를 붙이면 컴퓨터에서도 휴대폰 화질을 볼 수 있다
 // 3D 를 켜고 그래픽 이름을 본다. 내장 그래픽이나 지난번에 끊긴 기계는 컴퓨터라도 가벼운 화질로 연다(?q=hi 로 이길 수 있다)
 // 크롬은 그래픽이 거듭 끊긴 사이트에 2분쯤 3D 를 내주지 않는다. 그때는 포기하지 않고 기다리며 다시 청한다. 까닭은 why 에 남겨 안내문에 보여 준다
-export const gl0 = { why: '', held: 0 };
+export const gl0 = { why: '', held: 0, last: '' };
+// 지금 그래픽에 무엇을 맡겼는지 적어 둔다. 그래픽이 끊기면 다음에 열 때 그 자리를 보여 준다
+const AT = 'real-running-jeju-at'; try { gl0.last = localStorage.getItem(AT) || ''; } catch { } export const trace = n => { gl0.at = n; try { n ? localStorage.setItem(AT, n) : localStorage.removeItem(AT); } catch { } };
 export const GL = await (async () => {
   const c = document.getElementById('c'); if (!c) return null; c.addEventListener('webglcontextcreationerror', e => { gl0.why = e.statusMessage || gl0.why; });
   const ask = i => { try { return c.getContext('webgl2', { antialias: false, alpha: false, depth: false, stencil: false, ...(i % 2 ? {} : { powerPreference: 'high-performance' }), preserveDrawingBuffer: !!q.get('shot') }); } catch { return null; } };
   let g = ask(0) || ask(1); if (g || q.get('shot')) return g;
-  const t0 = performance.now(), d = document.createElement('div'), h = document.createElement('h1'), p = document.createElement('p'); d.className = 'fail'; h.textContent = '그래픽을 다시 준비하고 있어요'; d.append(h, p); document.body.append(d); window.GWAIT = 1; gl0.held = 1;
-  const max = /disabled|not supported|unsupported/i.test(gl0.why) && !/block/i.test(gl0.why) ? 9 : 150;
-  for (let i = 2; !g; i++) { const s = Math.ceil(max - (performance.now() - t0) / 1000); if (s <= 0) break; p.textContent = max < 10 ? '3D 화면을 여는 중이에요' : `브라우저가 3D 를 잠시 막아 두었어요. 새로고침하지 말고 이대로 두면 풀리는 대로 저절로 열려요. 길어도 ${s}초`; await new Promise(r => setTimeout(r, 1000)); if (i % 3 === 0) g = ask(i / 3); }
+  // 기다리게 하지 않는다: 바로 푸는 법과 지난번에 끊긴 곳을 보여 주고, 뒤에서 조용히 다시 청해 풀리면 이어 간다
+  const chrome = /Chrome\//.test(navigator.userAgent) && !phone, edge = /Edg\//.test(navigator.userAgent), cmd = edge ? 'edge://restart' : 'chrome://restart', off = /disabled|not supported|unsupported/i.test(gl0.why) && !/block/i.test(gl0.why), mk = (t, x) => { const e = document.createElement(t); e.textContent = x; return e; };
+  const d = mk('div', ''), k = mk('button', cmd + ' 복사'), last = gl0.last ? ' · 지난번 멈춘 곳: ' + gl0.last : ''; d.className = 'fail'; k.className = 'go'; k.onclick = () => navigator.clipboard?.writeText(cmd).then(() => { k.textContent = '복사했어요. 주소창에 붙여 넣으세요'; });
+  d.append(mk('h1', off ? '그래픽 가속이 꺼져 있어요' : '브라우저가 3D를 막아 두었어요'), mk('p', off ? '브라우저 설정의 시스템에서 그래픽 가속을 켠 뒤 다시 열어 주세요.' : chrome ? `새 탭 주소창에 ${cmd} 를 넣으면 브라우저가 바로 다시 켜지며 풀려요. 쓰던 글은 먼저 저장해 주세요.` : '브라우저를 완전히 껐다 켠 뒤 다시 열어 주세요.')); if (chrome && !off) d.append(k); const w = mk('p', (gl0.why || '이유를 알려 주지 않음') + last); w.style.fontSize = '13px'; d.append(w);
+  document.body.append(d); window.GWAIT = 1; gl0.held = 1; for (let i = 2; !g; i++) { await new Promise(r => setTimeout(r, 3000)); g = ask(i); }
   d.remove(); window.GWAIT = 0; return g;
 })();
 export const GPU = (() => { try { const e = GL?.getExtension('WEBGL_debug_renderer_info'); return GL ? String(GL.getParameter(e ? e.UNMASKED_RENDERER_WEBGL : GL.RENDERER)) : ''; } catch { return ''; } })();
 export const weakGPU = n => /Intel/i.test(n) && !/Arc(\(TM\))? [AB]\d{3}/i.test(n) || /Radeon.*Graphics/i.test(n) && (!/ RX |Radeon Pro/i.test(n) || /RX Vega (3|6|8|10|11)\b/i.test(n)) || /GeForce (MX|GT |[89]\d\dM|9[1-4]0)|Adreno|Qualcomm|Mali|Basic Render|SwiftShader|llvmpipe|WARP/i.test(n);
+// 윈도우(Direct3D)는 반복문이 여러 겹인 셰이더를 옮기다 그래픽째 굳을 수 있다. 거기서는 늘 같은 무늬를 셰이더로 그리지 않고 미리 구운 그림을 쓴다
+export const D3D = /Direct3D|D3D/i.test(GPU);
 // 그래픽이 끊긴 적이 있는지. n 끊긴 횟수, at 마지막 때, open 여는 중(다 열리거나 화면을 떠나면 지운다. 남아 있으면 여는 도중에 죽은 것이다). 30일이 지나면 잊는다
 const GK = 'real-running-jeju-gfx', rd = () => { try { const g = JSON.parse(localStorage.getItem(GK)); return g && Date.now() - g.at < 2592e6 ? g : { n: 0 }; } catch { return { n: 0 }; } }, wr = g => { try { localStorage.setItem(GK, JSON.stringify({ ...g, at: Date.now() })); } catch { } };
-export const gfx = { lost() { const g = rd(); wr({ n: g.n + 1 }); }, open() { wr({ ...rd(), open: 1 }); }, done() { const g = rd(); if (g.open) wr({ n: g.n }); } };
+export const gfx = { lost() { const g = rd(); wr({ n: g.n + 1 }); }, open() { wr({ ...rd(), open: 1 }); }, done() { trace(''); const g = rd(); if (g.open) wr({ n: g.n }); } };
 { const g = rd(); if (g.open || gl0.held) wr({ n: Math.max(g.n + 1, gl0.held && GL ? 2 : 0) }); } const cuts = rd().n;
 export const Q = { lo: (q.get('q') || (phone || cuts || weakGPU(GPU) ? 'lo' : 'hi')) === 'lo', min: q.get('q') === 'lo' || cuts > 0 && q.get('q') !== 'hi', tiny: cuts > 1 && q.get('q') !== 'hi', phone, arg: q };
 // 그래픽에 맡긴 일이 끝날 때까지 화면을 막지 않고 기다린다. 무거운 일을 한꺼번에 몰아 맡기지 않으려고 쓴다
@@ -159,6 +165,12 @@ export const rest = ms => new Promise(r => setTimeout(r, ms));
 // 오래 걸리는 셈 사이사이에 부른다. 24ms 넘게 붙들고 있었으면 화면에 차례를 넘긴다
 let bt = performance.now(); export const breath = async () => { if (performance.now() - bt < 24) return; await rest(0); bt = performance.now(); };
 const TL = new T.TextureLoader();
+// 미리 구운 무늬(tools/bake/pattern.py): 회색 넷이 2x2 로 붙은 512 그림을 RGBA 로 푼다. three = 64 칸짜리 3차원 무늬
+export async function pattern(n, three) {
+  const im = await createImageBitmap(await get(`assets/sky/${n}.webp?v=1`, 'blob'), { colorSpaceConversion: 'none' }), c = document.createElement('canvas'); c.width = c.height = 1024; const x = c.getContext('2d', { willReadFrequently: true }); x.drawImage(im, 0, 0); im.close?.(); const s = x.getImageData(0, 0, 1024, 1024).data, o = new Uint8Array(512 * 512 * 4);
+  for (let y = 0, i = 0; y < 512; y++) for (let X = 0; X < 512; X++, i++) { const j = (three ? (((y >> 6) * 8 + (X >> 6)) * 64 + (y & 63)) * 64 + (X & 63) : i) * 4; o[j] = s[(y * 1024 + X) * 4]; o[j + 1] = s[(y * 1024 + X + 512) * 4]; o[j + 2] = s[((y + 512) * 1024 + X) * 4]; o[j + 3] = s[((y + 512) * 1024 + X + 512) * 4]; }
+  const t = three ? new T.Data3DTexture(o, 64, 64, 64) : new T.DataTexture(o, 512, 512); t.format = T.RGBAFormat; t.type = T.UnsignedByteType; t.wrapS = t.wrapT = t.wrapR = T.RepeatWrapping; t.minFilter = T.LinearMipmapLinearFilter; t.magFilter = T.LinearFilter; t.generateMipmaps = true; t.needsUpdate = true; return t;
+}
 export async function tex(url, { srgb = false, repeat = true, aniso = Q.lo ? 4 : 8, flip = false, mip = true } = {}) {
   const bl = await get(url, 'blob'); let t = null; // 그림 풀기도 뒤에서 한다. 이 방법을 모르는 브라우저는 예전대로
   try { const im = await createImageBitmap(bl, { imageOrientation: flip ? 'flipY' : 'none', premultiplyAlpha: 'none', colorSpaceConversion: 'none' }); t = new T.Texture(im); flip = false; } catch { }

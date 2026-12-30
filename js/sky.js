@@ -1,9 +1,9 @@
 // 하늘: 대기 색 위에 해와 구름을 얹는다. 구름은 진짜 부피로 계산하되(빛이 구름 속을 지나는 만큼 어두워진다) 하늘 그림 한 장에 조금씩 나눠 그려 매 프레임의 일을 줄인다
 import { ST } from './stages.js';
-import { idle, T, U, Q, mat, clamp, lerp, smooth, GLSL } from './core.js';
+import { idle, T, U, Q, D3D, pattern, mat, clamp, lerp, smooth, GLSL } from './core.js';
 import { CLU, TILE } from './clouds.js';
 import { FullScreenQuad } from '../vendor/postprocessing/Pass.js';
-const HF = T.HalfFloatType, v = x => ({ value: x }), lo = Q.lo, W = lo ? 1536 : 4096, H = lo ? 384 : 960, ND = lo ? 64 : 128, STEP = lo ? 110 : 320;
+const HF = T.HalfFloatType, v = x => ({ value: x }), lo = Q.lo, W = lo ? 1536 : 4096, H = lo ? 384 : 960, bk = lo || D3D, ND = bk ? 64 : 128, STEP = lo ? 110 : 320;
 const VS = 'out vec2 u;void main(){u=uv;gl_Position=vec4(position.xy,0.,1.);}';
 const quad = (fs, un = {}, head = 'precision highp float;precision highp int;precision highp sampler2D;precision highp sampler3D;') => new FullScreenQuad(new T.ShaderMaterial({ glslVersion: T.GLSL3, uniforms: un, vertexShader: VS, fragmentShader: `${head}\nin vec2 u;\n${fs}`, depthTest: false, depthWrite: false, toneMapped: false, blending: T.NoBlending }));
 // 뭉게구름 덩어리 무늬(3차원): R 큰 덩이, G 큰 덩이를 깎는 무늬, B 잔 덩이, A 풀어진 결
@@ -18,10 +18,10 @@ const CLO = /* glsl */`uniform highp sampler3D nz;uniform sampler2D fb;uniform v
 float dist(float s,float h){float a=2.*RE*h+h*h,b=s*RE;return a/(b+sqrt(b*b+a));}
 float BASE=950.;float THK(){return mix(680.,1050.,smoothstep(.3,.9,cs.x));}
 // 그 자리 구름의 크기(x, 0~1)와 키(y, 0~1). 넓은 얼룩이 구름이 모인 자리를, 잔 얼룩이 하나하나의 자리를 정한다. 그래서 큰 것 옆에 부스러기가 붙고 빈 하늘도 생긴다
-vec2 cover(vec2 p){vec2 q=p-cs.yz,ua=q/36000.+vec2(.37,.12),ub=q.yx/11300.+.3;float A=textureLod(fb,ua,${lo ? '1.' : '2.'}).b,B=textureLod(fb,ub,${lo ? '2.' : '3.'}).b,C=textureLod(fb,q/3700.+.6,${lo ? '2.' : '3.'}).b,k=cs.x,ka=mix(.50,.42,k),w=A*ka+B*.34+C*.22,r=length(p-vec2(350.,-700.)),th=mix(.765,.375,pow(clamp(k,0.,1.),.82))+.045*smoothstep(7000.,20000.,r)*(1.-smoothstep(.3,.6,k)),c=smoothstep(th,th+mix(.17,.24,k),w)*smoothstep(.02,.12,k);
+vec2 cover(vec2 p){vec2 q=p-cs.yz,ua=q/36000.+vec2(.37,.12),ub=q.yx/11300.+.3;float A=textureLod(fb,ua,${bk ? '1.' : '2.'}).b,B=textureLod(fb,ub,${bk ? '2.' : '3.'}).b,C=textureLod(fb,q/3700.+.6,${bk ? '2.' : '3.'}).b,k=cs.x,ka=mix(.50,.42,k),w=A*ka+B*.34+C*.22,r=length(p-vec2(350.,-700.)),th=mix(.765,.375,pow(clamp(k,0.,1.),.82))+.045*smoothstep(7000.,20000.,r)*(1.-smoothstep(.3,.6,k)),c=smoothstep(th,th+mix(.17,.24,k),w)*smoothstep(.02,.12,k);
  // 넓게 뭉갠 값도 함께 높은 곳에만 남긴다: 외톨이 조각구름(세모꼴 부스러기)이 생기지 않는다
- float m=textureLod(fb,ua,${lo ? '4.' : '5.'}).b*ka+textureLod(fb,ub,${lo ? '5.' : '6.'}).b*.34+.11;c*=mix(smoothstep(th-.04,th+.012,m)*smoothstep(.12,.46,c),1.,smoothstep(.35,.6,k));
- c*=mix(1.,smoothstep(3000.,7600.,r),1.-smoothstep(.36,.62,k));return vec2(c,mix(.20,1.,smoothstep(.30,.80,textureLod(fb,q/7900.+.15,${lo ? '4.' : '5.'}).b))*mix(mix(.48,1.,smoothstep(th-.03,th+.05,m)),.8,smoothstep(.22,1.,k)));}
+ float m=textureLod(fb,ua,${bk ? '4.' : '5.'}).b*ka+textureLod(fb,ub,${bk ? '5.' : '6.'}).b*.34+.11;c*=mix(smoothstep(th-.04,th+.012,m)*smoothstep(.12,.46,c),1.,smoothstep(.35,.6,k));
+ c*=mix(1.,smoothstep(3000.,7600.,r),1.-smoothstep(.36,.62,k));return vec2(c,mix(.20,1.,smoothstep(.30,.80,textureLod(fb,q/7900.+.15,${bk ? '4.' : '5.'}).b))*mix(mix(.48,1.,smoothstep(th-.03,th+.05,m)),.8,smoothstep(.22,1.,k)));}
 float rm(float x,float a,float b){return clamp((x-a)/(b-a),0.,1.);}
 // 밑은 평평하고 위는 뭉게뭉게 솟는다: 둥근 언덕 모양을 덩이 무늬로 부풀리고 깎는다
 // w = 한 걸음의 크기(m). 걸음보다 잔 무늬는 미리 뭉개 둔 것을 읽어 먼 구름에 줄무늬가 생기지 않게 한다
@@ -73,7 +73,9 @@ export async function makeSky(F) {
   const qa = quad(`${CLO}${MIX}out vec4 o;void main(){if(u.x<.5){vec2 p=(vec2(u.x*2.,u.y)-.5)/.49*1.0;p*=1.;float r=min(dot(p,p),1.);vec3 d=vec3(2.*p.x,1.-r,2.*p.y)/(1.+r);d=normalize(vec3(d.x,max(d.y,.002),d.z));o=clouds(d,false);return;}discard;}`, u, HEADG);
   const qs = quad(`${CLO}out vec4 o;void main(){vec2 p=uClO.xy+(vec2(u.x*2.-1.,u.y)-.5)/uClO.z;vec3 L=uSun;float ly=max(L.y,.06),t=0.,T=THK();for(int i=0;i<10;i++){float h=BASE+T*(float(i)+.5)/10.;vec3 q=vec3(p.x+L.x/ly*h,h,p.y+L.z/ly*h);t+=dens(q,h,cover(q.xz),false,40.)*T/10.;}t/=max(L.y,.25);o=vec4(0.,0.,0.,mix(mix(.36,.13,smoothstep(.3,.8,cs.x)),1.,exp(-t*.020)));}`, u, HEADG);
   const q1 = quad(`out vec4 o;uniform vec2 pc;void main(){float s=0.;for(int i=0;i<9;i++)s+=cloudSun(vec3(pc.x+float(i%3-1)*45.,3.,pc.y+float(i/3-1)*45.));o=vec4(s/9.);}`, u, HEADG);
+  const B = bk ? await Promise.all([pattern('noise', 1), pattern('fiber')]) : null; if (B) { B[1].anisotropy = 8; u.nz.value = B[0]; u.fb.value = B[1]; }
   const init = () => {
+    if (B) return;
     const rt = R.getRenderTarget(), n3 = new T.WebGL3DRenderTarget(ND, ND, ND, { depthBuffer: false }), x = n3.texture; x.minFilter = x.magFilter = T.LinearFilter; x.wrapS = x.wrapT = x.wrapR = T.RepeatWrapping; const qn = quad(NOISE, u); for (let i = 0; i < ND; i++) { u.z.value = (i + .5) / ND; R.setRenderTarget(n3, i); qn.render(R); } { const gl = R.getContext(); R.state.bindTexture(gl.TEXTURE_3D, R.properties.get(x).__webglTexture); gl.generateMipmap(gl.TEXTURE_3D); gl.texParameteri(gl.TEXTURE_3D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR); R.state.unbindTexture(); } u.nz.value = x;
     const fz = lo ? 512 : 1024, f = new T.WebGLRenderTarget(fz, fz, { depthBuffer: false, wrapS: T.RepeatWrapping, wrapT: T.RepeatWrapping, minFilter: T.LinearMipmapLinearFilter, magFilter: T.LinearFilter, generateMipmaps: true }); f.texture.anisotropy = 8; R.setRenderTarget(f); quad(FIBER).render(R); u.fb.value = f.texture; R.setRenderTarget(rt);
   };
@@ -91,7 +93,7 @@ export async function makeSky(F) {
   });
   const o = new T.Mesh(new T.SphereGeometry(1, 32, 20), m); o.frustumCulled = false; o.renderOrder = 50; const f = new T.Vector3();
   return {
-    group: o, cover: () => cover,
+    group: o, cover: () => cover, codes: [qm, qa, qs, q1],
     // 첫 구름 그림 두 장을 좁은 띠로 나눠 그린다. 한 번에 그리면 약한 그래픽이 멈춘 것으로 여겨져 꺼진다
     async warm(cam, stage, say) {
       if (ready) return; R = stage.R; const gl = R.getContext(), old = R.getRenderTarget(), N = lo ? 16 : 48; init(); R.setRenderTarget(old); await stage.calm(); const cl = U.uCl.value; key = cl.x.toFixed(3) + ',' + U.uSun.value.toArray().map(q => q.toFixed(3)).join(); begin(cam, 0); pos[1].copy(pos[0]); shade(); R.setRenderTarget(old); await stage.calm();
