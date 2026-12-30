@@ -1,5 +1,5 @@
 // 풀잎과 나뭇잎이 함께 쓰는 빛. 풀은 겹쳐 그려지는 화소가 많아서 그림자, 하늘빛, 공기를 꼭짓점에서 미리 계산하고 화소에서는 몇 번의 곱셈만 한다
-import { T, Q, U, GLSL } from './core.js';
+import { T, Q, U, GLSL, SAFE } from './core.js';
 import { FullScreenQuad } from '../vendor/postprocessing/Pass.js';
 const n = 2;
 export const GC = /* glsl */`
@@ -11,16 +11,17 @@ vec3 grassCol(float gold,float dry,vec2 r,float t){
 `;
 export const PV = /* glsl */`
 vec4 h42(vec2 p){vec4 q=fract(p.xyxy*vec4(.1031,.1030,.0973,.1099));q+=dot(q,q.wzxy+33.33);return fract((q.xxyz+q.yzzw)*q.zywx);}
-uniform sampler2D uWT;vec2 windT(vec2 p){return textureLod(uWT,p/192.,0.).xy;} // 바람은 매 프레임 작은 그림 한 장에 미리 계산해 둔다(꼭짓점마다 계산하면 비싸다)
+${SAFE ? 'vec2 windT(vec2 p){return vec2(0.);}' : 'uniform sampler2D uWT;vec2 windT(vec2 p){return textureLod(uWT,p/192.,0.).xy;}'} // 바람은 매 프레임 작은 그림 한 장에 미리 계산해 둔다(꼭짓점마다 계산하면 비싸다). SAFE: 꼭짓점에서 바람 그림을 읽지 않는다(윈도우 내장 그래픽 끊김)
 float pxAt(float d){return d*2./(projectionMatrix[1][1]*uRes.y);} // 거리 d 에서 화소 하나의 크기(m)
 #ifndef DEPTH
-float sTapV(sampler2DShadow m,vec3 c,float r,float j){float s=0.;for(int i=0;i<${n};i++){float a=(float(i)+j)*2.39996,q=sqrt((float(i)+.5)/${n}.)*r;s+=textureLod(m,vec3(c.xy+vec2(cos(a),sin(a))*q,c.z),0.);}return s/${n}.;}
+${SAFE ? 'float shV(vec3 P,float off,float j){return cloudSun(P);}' : `float sTapV(sampler2DShadow m,vec3 c,float r,float j){float s=0.;for(int i=0;i<${n};i++){float a=(float(i)+j)*2.39996,q=sqrt((float(i)+.5)/${n}.)*r;s+=textureLod(m,vec3(c.xy+vec2(cos(a),sin(a))*q,c.z),0.);}return s/${n}.;}
 // 꼭짓점 그림자. off = 해 쪽으로 띄우는 거리(m)
 float shV(vec3 P,float off,float j){if(uSOn<.5)return cloudSun(P);j*=6.28;P+=uSun*off;float s=1.;
  vec3 c=(uSM[0]*vec4(P,1.)).xyz;vec2 e=abs(c.xy-.5);float m=max(e.x,e.y),k=smoothstep(.42,.49,m);if(m<.49&&c.z<1.)s=sTapV(uS0,c,.0014,j);else k=1.;
  if(k>0.){vec3 d=(uSM[1]*vec4(P+uSun*.06,1.)).xyz;vec2 f=abs(d.xy-.5);float n=max(f.x,f.y),l=smoothstep(.42,.49,n),t=1.;if(n<.49&&d.z<1.)t=sTapV(uS1,d,.0011,j);else l=1.;
  if(l>0.){vec3 g=(uSM[2]*vec4(P+uSun*.3,1.)).xyz;vec2 h=abs(g.xy-.5);t=mix(t,max(h.x,h.y)<.495&&g.z<1.?sTapV(uS2,g,.0012,j):1.,l);}s=mix(s,t,k);}
  return s*cloudSun(P);}
+`}
 // 공기: 색 = 색 * ta + ai
 void airV(vec3 P,out vec3 ta,out vec3 ai){vec3 d=P-uCam;float l=length(d);d/=max(l,1e-4);float hh=exp(-max(.5*(P.y+uCam.y),0.)/900.);vec3 b=(vec3(5.8,13.5,33.1)*1.25e-6*uFog.y+uFog.x)*hh;ta=exp(-b*l);ai=l<40.?b*l*.35:sky(normalize(vec3(d.x,max(d.y,.012),d.z)))*(1.-ta);}
 #endif
@@ -34,6 +35,6 @@ vec3 leafLit(vec3 c,vec3 N,vec3 S,vec3 A,float gl,float tr){vec3 V=normalize(uCa
 `;
 // 바람 그림: 카메라 둘레 192m 를 2m 칸으로. 이어 붙는 무늬처럼 써서 카메라가 움직여도 자리가 바뀌지 않는다
 export class Wind {
-  constructor() { this.rt = new T.WebGLRenderTarget(96, 96, { type: T.HalfFloatType, depthBuffer: false, minFilter: T.LinearFilter, magFilter: T.LinearFilter, wrapS: T.RepeatWrapping, wrapT: T.RepeatWrapping }); this.u = { value: this.rt.texture }; this.q = new FullScreenQuad(new T.ShaderMaterial({ name: 'wind', glslVersion: T.GLSL3, uniforms: { ...U }, vertexShader: 'out vec2 u;void main(){u=uv;gl_Position=vec4(position.xy,0.,1.);}', fragmentShader: GLSL + 'in vec2 u;layout(location=0)out vec4 o;void main(){vec2 p=u*192.;p+=floor((uCam.xz-p)/192.+.5)*192.;o=vec4(windAt(p),0.,1.);}', depthTest: false, depthWrite: false, toneMapped: false })); }
-  update(R) { const o = R.getRenderTarget(); R.setRenderTarget(this.rt); this.q.render(R); R.setRenderTarget(o); }
+  constructor() { this.rt = new T.WebGLRenderTarget(96, 96, { type: SAFE ? T.UnsignedByteType : T.HalfFloatType, depthBuffer: false, minFilter: T.LinearFilter, magFilter: T.LinearFilter, wrapS: T.RepeatWrapping, wrapT: T.RepeatWrapping }); this.u = { value: this.rt.texture }; this.q = new FullScreenQuad(new T.ShaderMaterial({ name: 'wind', glslVersion: T.GLSL3, uniforms: { ...U }, vertexShader: 'out vec2 u;void main(){u=uv;gl_Position=vec4(position.xy,0.,1.);}', fragmentShader: GLSL + 'in vec2 u;layout(location=0)out vec4 o;void main(){vec2 p=u*192.;p+=floor((uCam.xz-p)/192.+.5)*192.;o=vec4(windAt(p),0.,1.);}', depthTest: false, depthWrite: false, toneMapped: false })); }
+  update(R) { if (SAFE) return; const o = R.getRenderTarget(); R.setRenderTarget(this.rt); this.q.render(R); R.setRenderTarget(o); }
 }

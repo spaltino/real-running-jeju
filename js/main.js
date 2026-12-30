@@ -8,7 +8,7 @@ import { ST } from './stages.js';
 import { CAST, WHO, lastWho, whoOf } from './cast.js';
 import { bestTime } from './game.js';
 const errs = [], ce = console.error; console.error = (...a) => { errs.push(((t => t.includes('ERROR:') ? (t.match(/Material Name: .*/) || [''])[0] + ' ' + t.split('\n').filter(l => /ERROR:|^> /.test(l)).slice(0, 8).join('\n') : t.slice(0, 700))(a.map(String).join(' ')))); ce(...a); }; addEventListener('error', e => errs.push(e.message + ' @' + e.filename + ':' + e.lineno)); addEventListener('unhandledrejection', e => errs.push(String(e.reason && e.reason.stack || e.reason)));
-const G = window.RUN = { missing: [], lib: {}, errs }, t0 = performance.now(), only = (Q.arg.get('only') || 'world,place,sky,sea,flora,runner,mark').split(',');
+const G = window.RUN = { missing: [], lib: {}, errs }, t0 = performance.now(), only = (Q.arg.get('only') || 'world,place,sky,sea,flora,runner,mark').split(',').filter(n => n !== 'flora' || Q.arg.get('noflora') !== '1'); // ?noflora=1: 식물을 통째로 빼고 원인을 가른다
 const shot = !!Q.arg.get('shot'), ui = shot ? null : new UI(document.getElementById('ui'), Q.phone); const early = !!(ui && window.EARLY); let done = 0; window.homeOff?.();
 // 첫 화면에서 넘어왔으면, 바닷길을 받는 동안 러너부터 고르게 한다. 준비가 끝나면 play.js 가 이어받는다
 const E = G.early = early ? { go: 0 } : null; if (!early) ui?.show('load'); else {
