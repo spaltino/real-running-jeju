@@ -1,7 +1,7 @@
 // 첫 화면과 조작법. 고정된 풍경 사진만 쓰고, 3D 코드는 하나도 부르지 않아 바로 뜬다
 import { ST, STAGES } from './stages.js';
 import { CAST, lastWho } from './cast.js';
-export const VERSION = 'v.2.6'; // 첫 화면 오른쪽 위에 보이는 버전. 올릴 때마다 바꾼다
+export const VERSION = 'v.2.7'; // 첫 화면 오른쪽 위에 보이는 버전. 올릴 때마다 바꾼다
 // 마지막에 고른 러너의 그 코스 최고 기록. 열쇠 이름은 game.js 의 KEY 와 같다
 const bestOf = id => { try { const w = lastWho(), t = JSON.parse(localStorage.getItem('real-running-jeju-best-4-' + (id ? 's' + id + '-' : '') + w))?.t; if (!(t > 0)) return ''; const q = Math.floor(t * 10 + 1e-6) / 10, m = q / 60 | 0, s = q - m * 60; return `${CAST[w].name} 최고 기록 ${m}:${s < 10 ? '0' : ''}${s.toFixed(1)}`; } catch { return ''; } };
 export const $ = (h, p) => { const t = document.createElement('template'); t.innerHTML = h.trim(); const e = t.content.firstChild; p?.append(e); return e; };
