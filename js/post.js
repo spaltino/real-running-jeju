@@ -1,5 +1,5 @@
 // 화면 마무리: 구석 그늘, 닿는 그림자, 빛줄기, 번짐, 눈의 밝기 적응, 달릴 때의 흔들림 번짐, 색
-import { T, U, Q, GPU, weakGPU } from './core.js';
+import { T, U, Q, GPU, weakGPU, SAFE } from './core.js';
 import { ST } from './stages.js';
 import { FullScreenQuad } from '../vendor/postprocessing/Pass.js';
 const VS = 'out vec2 u;void main(){u=uv;gl_Position=vec4(position.xy,0.,1.);}', HF = T.HalfFloatType, v = x => ({ value: x });
@@ -47,8 +47,14 @@ c=mix(12.92*c,1.055*pow(max(c,vec3(1e-5)),vec3(1./2.4))-.055,step(vec3(.0031308)
     if (this.tested) return; this.tested = 1; const { R } = this, gl = R.getContext(), old = R.getRenderTarget(), bad = [this.rt, this.dn[0], this.up[0]].some(r => { R.setRenderTarget(r); return gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE; }); R.setRenderTarget(old);
     if (!bad || gl.isContextLost() || this.byte) return; if (this.plain) this.byte = 1; this.plain = true; console.info('[준비] 그릴 곳의 형식을 바꿈:', this.byte ? 'RGBA8' : 'RGBA16F'); this.build(); this.size(W, H);
   }
-  size(W, H) { this.rt.setSize(W, H); const w = W >> 1, h = H >> 1; this.ha.setSize(w, h); this.hb.setSize(w, h); this.dn.forEach((r, i) => r.setSize(Math.max(2, W >> i + 1), Math.max(2, H >> i + 1))); this.up.forEach((r, i) => r.setSize(Math.max(2, W >> i + 1), Math.max(2, H >> i + 1))); this.X.px.value.set(1 / W, 1 / H); this.qB.material.uniforms.q.value.set(1 / w, 1 / h); this.first = 2; this.check(W, H); }
+  size(W, H) { if (SAFE) return; this.rt.setSize(W, H); const w = W >> 1, h = H >> 1; this.ha.setSize(w, h); this.hb.setSize(w, h); this.dn.forEach((r, i) => r.setSize(Math.max(2, W >> i + 1), Math.max(2, H >> i + 1))); this.up.forEach((r, i) => r.setSize(Math.max(2, W >> i + 1), Math.max(2, H >> i + 1))); this.X.px.value.set(1 / W, 1 / H); this.qB.material.uniforms.q.value.set(1 / w, 1 / h); this.first = 2; this.check(W, H); }
+  // 마무리 셰이더도 처음에는 하나씩 그려 본다
+  async warm(calm, say) {
+    const { R, X, uD, uU, uE } = this, q = (s, r) => s.value.set(1 / r.width, 1 / r.height); uD.s.value = this.rt.texture; q(uD.q, this.rt); uD.f.value = 1; uU.s.value = this.dn[1].texture; uU.a.value = this.dn[0].texture; q(uU.q, this.dn[1]); uE.s.value = this.dn.at(-1).texture; uE.p.value = this.ex[1].texture; X.exT.value = this.ex[0].texture;
+    for (const [k, f, t] of [['그늘', this.qA, this.ha], ['그늘 펴기', this.qB, this.hb], ['줄이기', this.qD, this.dn[0]], ['번짐', this.qU, this.up[0]], ['밝기', this.qE, this.ex[0]], ['색', this.qF, null]]) { say(k); R.setRenderTarget(t); f.render(R); R.setRenderTarget(null); await calm(); if (R.getContext().isContextLost()) return; } this.first = 2;
+  }
   render(scene, cam, dt, o = {}) {
+    if (SAFE) { const { R } = this; R.setRenderTarget(null); R.clear(); R.render(scene, cam); return; } // 안전 모드: 화면에 바로
     const { R, X } = this; cam.updateMatrixWorld(); X.nf.value.set(cam.near, cam.far); X.pi.value.copy(cam.projectionMatrixInverse); X.pm.value.copy(cam.projectionMatrix); X.vi.value.copy(cam.matrixWorld); X.vw.value.copy(cam.matrixWorldInverse); X.pv.value.copy(this.pv); X.blur.value = this.first > 0 || !o.blur ? 0 : o.blur * Math.min(1.5, (1 / 60) / Math.max(dt, 1e-3)); X.t.value = (X.t.value + 1) % 97; X.expo.value = o.expo ?? ST.expo ?? 1; X.sat.value = o.sat ?? 1.06; X.hurt.value = o.hurt ?? 0;
     this.pv.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse); const S = U.uSun.value; this.v.copy(cam.position).addScaledVector(S, 3000).project(cam); X.sp.value.set(this.v.x * .5 + .5, this.v.y * .5 + .5, Math.min(1, Math.max(0, cam.getWorldDirection(this.f).dot(S) * 2.2 - .5))); if (Math.max(Math.abs(X.sp.value.x - .5), Math.abs(X.sp.value.y - .5)) > .8) X.sp.value.z = 0; /* 해가 화면 밖 멀리 있으면 빛줄기는 0 이니 찾지 않는다 */ X.sv.value.copy(S).transformDirection(cam.matrixWorldInverse);
     R.setRenderTarget(this.rt); R.clear(); R.render(scene, cam); const auto = R.info.autoReset; R.info.autoReset = false;

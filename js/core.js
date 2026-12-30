@@ -9,7 +9,7 @@ const q = new URLSearchParams(location.search), phone = /iPhone|iPad|Android|Mob
 export const gl0 = { why: '', held: 0, last: '' };
 // 지금 그래픽에 무엇을 맡겼는지 적어 둔다. 그래픽이 끊기면 다음에 열 때 그 자리를 보여 준다
 const AT = 'real-running-jeju-at'; try { gl0.last = localStorage.getItem(AT) || ''; } catch { } export const trace = n => { gl0.at = n; try { n ? localStorage.setItem(AT, n) : localStorage.removeItem(AT); } catch { } };
-export const GL = await (async () => {
+let GL0 = await (async () => {
   const c = document.getElementById('c'); if (!c) return null; c.addEventListener('webglcontextcreationerror', e => { gl0.why = e.statusMessage || gl0.why; });
   const ask = i => { try { return c.getContext('webgl2', { antialias: false, alpha: false, depth: false, stencil: false, ...(i % 2 ? {} : { powerPreference: 'high-performance' }), preserveDrawingBuffer: !!q.get('shot') }); } catch { return null; } };
   let g = ask(0) || ask(1); if (g || q.get('shot')) return g;
@@ -20,15 +20,25 @@ export const GL = await (async () => {
   document.body.append(d); window.GWAIT = 1; gl0.held = 1; for (let i = 2; !g; i++) { await new Promise(r => setTimeout(r, 3000)); g = ask(i); }
   d.remove(); window.GWAIT = 0; return g;
 })();
-export const GPU = (() => { try { const e = GL?.getExtension('WEBGL_debug_renderer_info'); return GL ? String(GL.getParameter(e ? e.UNMASKED_RENDERER_WEBGL : GL.RENDERER)) : ''; } catch { return ''; } })();
+export const GPU = (() => { try { const e = GL0?.getExtension('WEBGL_debug_renderer_info'); return GL0 ? String(GL0.getParameter(e ? e.UNMASKED_RENDERER_WEBGL : GL0.RENDERER)) : ''; } catch { return ''; } })();
 export const weakGPU = n => /Intel/i.test(n) && !/Arc(\(TM\))? [AB]\d{3}/i.test(n) || /Radeon.*Graphics/i.test(n) && (!/ RX |Radeon Pro/i.test(n) || /RX Vega (3|6|8|10|11)\b/i.test(n)) || /GeForce (MX|GT |[89]\d\dM|9[1-4]0)|Adreno|Qualcomm|Mali|Basic Render|SwiftShader|llvmpipe|WARP/i.test(n);
 // 윈도우(Direct3D)는 반복문이 여러 겹인 셰이더를 옮기다 그래픽째 굳을 수 있다. 거기서는 늘 같은 무늬를 셰이더로 그리지 않고 미리 구운 그림을 쓴다
 export const D3D = /Direct3D|D3D/i.test(GPU);
 // 그래픽이 끊긴 적이 있는지. n 끊긴 횟수, at 마지막 때, open 여는 중(다 열리거나 화면을 떠나면 지운다. 남아 있으면 여는 도중에 죽은 것이다). 30일이 지나면 잊는다
 const GK = 'real-running-jeju-gfx', rd = () => { try { const g = JSON.parse(localStorage.getItem(GK)); return g && Date.now() - g.at < 2592e6 ? g : { n: 0 }; } catch { return { n: 0 }; } }, wr = g => { try { localStorage.setItem(GK, JSON.stringify({ ...g, at: Date.now() })); } catch { } };
 export const gfx = { lost() { const g = rd(); wr({ n: g.n + 1 }); }, open() { wr({ ...rd(), open: 1 }); }, done() { trace(''); const g = rd(); if (g.open) wr({ n: g.n }); } };
-{ const g = rd(); if (g.open || gl0.held) wr({ n: Math.max(g.n + 1, gl0.held && GL ? 2 : 0) }); } const cuts = rd().n;
-export const Q = { lo: (q.get('q') || (phone || cuts || weakGPU(GPU) ? 'lo' : 'hi')) === 'lo', min: q.get('q') === 'lo' || cuts > 0 && q.get('q') !== 'hi', tiny: cuts > 1 && q.get('q') !== 'hi', phone, arg: q };
+{ const g = rd(); if (g.open || gl0.held) wr({ n: Math.max(g.n + 1, gl0.held && GL0 ? 2 : 0) }); } const cuts = rd().n;
+// 안전 모드: 내장 그래픽이거나 끊긴 적이 있는 기계는 마무리(그늘, 빛줄기, 번짐, 흔들림)를 모두 건너뛰고 장면을 화면에 바로 그린다. 외장 그래픽과 애플 기기(맥, 아이폰, 아이패드)는 저절로 켜지지 않는다
+// ?safe=1 은 어디서나 억지로 켜고 ?safe=0 은 끈다
+const apple = /Mac|iPhone|iPad|iPod/i.test(navigator.userAgent), solid = /NVIDIA|GeForce|Quadro|Radeon (RX|Pro)|Arc(\(TM\))? [AB]\d{3}/i.test(GPU);
+export const SAFE = q.get('safe') === '1' || q.get('safe') !== '0' && !apple && (weakGPU(GPU) || cuts > 0 && !solid);
+// 화면에 바로 그리려면 깊이 버퍼가 있어야 한다. 여는 방식은 나중에 못 바꾸니, 안전 모드일 때만 캔버스를 새것으로 갈아 다시 연다
+if (SAFE && GL0 && !GL0.getContextAttributes()?.depth) {
+  const c = document.getElementById('c'), n = c.cloneNode(false), old = GL0; let g = null; n.addEventListener('webglcontextcreationerror', e => { gl0.why = e.statusMessage || gl0.why; });
+  for (const p of ['default', 'high-performance']) { try { g ??= n.getContext('webgl2', { antialias: false, alpha: false, depth: true, stencil: false, powerPreference: p, preserveDrawingBuffer: !!q.get('shot') }); } catch { } } c.replaceWith(n); old.getExtension('WEBGL_lose_context')?.loseContext(); GL0 = g;
+}
+export const GL = GL0;
+export const Q = { lo: SAFE || (q.get('q') || (phone || cuts || weakGPU(GPU) ? 'lo' : 'hi')) === 'lo', min: q.get('q') === 'lo' || cuts > 0 && q.get('q') !== 'hi', tiny: cuts > 1 && q.get('q') !== 'hi', phone, arg: q };
 // 그래픽에 맡긴 일이 끝날 때까지 화면을 막지 않고 기다린다. 무거운 일을 한꺼번에 몰아 맡기지 않으려고 쓴다
 // 한 번에 1.5초까지만 기다린다. 윈도우(D3D11)에서는 끝났다는 신호가 늦거나 안 올 수 있다. 화면이 가려져도 멈추지 않게 한 프레임은 시간으로도 센다
 export const beat = () => new Promise(r => { let k = 0; const f = () => { if (!k) { k = 1; r(); } }; requestAnimationFrame(f); setTimeout(f, 40); });
@@ -44,6 +54,7 @@ export const U = {
   uSH: v(Array.from({ length: 9 }, () => new T.Vector3())), uSky: v(null), // 하늘빛(구면조화), 하늘 그림(LUT)
   uS0: v(null), uS1: v(null), uS2: v(null), uSM: v([new T.Matrix4(), new T.Matrix4(), new T.Matrix4()]), uSTx: v(new T.Vector3()), uSOn: v(1),
   uWind: v(new T.Vector4(-.80, -.60, 1, 0)), // xy = 바람이 부는 쪽(xz), z = 세기(0~2), w = 바람 위상(바람 세기를 시간에 따라 더한 값)
+  uEx: v(1), // 안전 모드의 노출
   uFog: v(new T.Vector4(2.2e-5, 1, 0, 0)), // x = 안개 짙기(1/m), y = 푸른 공기 배율
   uN2: v(N2), uN3: v(N3),
   uClay: v(-1), // 이 가로 화소보다 왼쪽은 색 없는 점토 화면으로 그린다(영상의 왼쪽 화면). -1 = 끔
@@ -111,13 +122,15 @@ vec3 lit(vec3 alb,vec3 N,vec3 P,float rough,float ao,float sh,float tr,float f0)
 // vary: 'vec2 vUv;' 처럼 넘길 값 / vert: 'void vert(inout vec3 P,inout vec3 N){...}' 세계 좌표와 방향을 바꾼다(기본값이 이미 들어 있다)
 // frag: 'vec4 frag(){...}' 빛까지 계산한 색(공기 제외)과 알파 / alpha: 'float alpha(){...}' 구멍 뚫린 잎처럼 버릴 곳이 있을 때 0~1
 // frag 와 alpha 안에서는 vP(세계 좌표), vN(방향), gl_FrontFacing 을 쓸 수 있다. o.noAir 이면 공기를 섞지 않는다
+// 안전 모드에서 재질이 스스로 하는 마무리: ACES 필름 톤과 sRGB
+const FILM = `uniform float uEx;vec3 film(vec3 c){const mat3 A=mat3(.59719,.07600,.02840,.35458,.90834,.13383,.04823,.01566,.83777),B=mat3(1.60475,-.10208,-.00327,-.53108,1.10813,-.07276,-.07367,-.00605,1.07602);c=A*(c*uEx);c=(c*(c+.0245786)-.000090537)/(c*(.983729*c+.4329510)+.238081);c=clamp(B*c,0.,1.);return mix(12.92*c,1.055*pow(max(c,vec3(1e-5)),vec3(1./2.4))-.055,step(vec3(.0031308),c));}\n`;
 export function mat(o) {
   const vary = (o.vary || '').trim(), io = d => vary.split(';').map(s => s.trim()).filter(Boolean).map(s => (s.startsWith('flat') ? 'flat ' + d + ' ' + s.slice(5) : d + ' ' + s) + ';').join('');
   const make = depth => {
     const m = new T.ShaderMaterial({
       name: o.name, glslVersion: T.GLSL3, side: o.side ?? T.FrontSide, defines: { ...(o.defines || {}), ...(depth ? { DEPTH: 1 } : {}) }, uniforms: { ...U, ...(o.uniforms || {}) },
       vertexShader: `${GLSL}out vec3 vP,vN;${io('out')}\n${o.vert || 'void vert(inout vec3 P,inout vec3 N){}'}\nvoid main(){vP=(modelMatrix*vec4(position,1.)).xyz;vN=normalize(mat3(modelMatrix)*normal);vert(vP,vN);gl_Position=projectionMatrix*viewMatrix*vec4(vP,1.);${o.post && !depth ? o.post : ''}}`,
-      fragmentShader: `${GLSL}${FRAG}in vec3 vP,vN;${io('in')}layout(location=0)out vec4 oC;\n${o.alpha || ''}\n${depth ? `void main(){${o.alpha ? 'if(alpha()<.5)discard;' : ''}oC=vec4(1.);}` : `${o.frag}\nvoid main(){${o.alpha ? `float A=alpha();${o.a2c === false ? 'if(A<.5)discard;A=1.;' : 'A=clamp((A-.5)/max(fwidth(A),1e-4)+.5,0.,1.);if(A<.02)discard;'}` : 'float A=1.;'}vec4 c=frag();c.rgb=max(c.rgb,vec3(0.));${o.noAir ? '' : 'c.rgb=air(c.rgb,vP);'}oC=vec4(min(c.rgb,vec3(600.)),${o.transparent ? 'c.a' : 'A'});}`}`,
+      fragmentShader: `${GLSL}${FRAG}${SAFE && !depth ? FILM : ''}in vec3 vP,vN;${io('in')}layout(location=0)out vec4 oC;\n${o.alpha || ''}\n${depth ? `void main(){${o.alpha ? 'if(alpha()<.5)discard;' : ''}oC=vec4(1.);}` : `${o.frag}\nvoid main(){${o.alpha ? `float A=alpha();${o.a2c === false ? 'if(A<.5)discard;A=1.;' : 'A=clamp((A-.5)/max(fwidth(A),1e-4)+.5,0.,1.);if(A<.02)discard;'}` : 'float A=1.;'}vec4 c=frag();c.rgb=max(c.rgb,vec3(0.));${o.noAir ? '' : 'c.rgb=air(c.rgb,vP);'}oC=vec4(${SAFE ? 'film(min(c.rgb,vec3(600.)))' : 'min(c.rgb,vec3(600.))'},${o.transparent ? 'c.a' : 'A'});}`}`,
       transparent: !!o.transparent, depthWrite: o.depthWrite ?? true, depthTest: o.depthTest ?? true, alphaToCoverage: !depth && !!o.alpha && o.a2c !== false, toneMapped: false, polygonOffset: !!o.po, polygonOffsetFactor: o.po || 0, polygonOffsetUnits: o.po || 0,
     });
     if (depth) m.colorWrite = false; return m;
