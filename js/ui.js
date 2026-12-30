@@ -9,8 +9,8 @@ const $ = (h, c) => { const e = document.createElement('div'); e.innerHTML = h.t
 export const PLACES = ST.places;
 // 단계 이름과 안내. u, d = 빨라지는 키와 느려지는 키(휴대폰은 버튼) 이름
 export const GEARS = [
-  ['준비(ready)', (u, d, t) => `${t ? '[빠르게] 버튼을' : '↑ 또는 Shift를'} 한 번 누르면 걷기 시작해요`], ['걷기(walking)', u => `천천히 걸으며 숨을 빠르게 채워요. ${u} 누르면 슬로우 러닝`], ['슬로우 러닝(slow running)', (u, d) => `숨이 그대로 유지돼요. ${u} 누르면 노멀 러닝, ${d} 누르면 걷기`],
-  ['노멀 러닝(normal running)', (u, d) => `숨이 조금씩 줄어요. ${u} 누르면 패스트 러닝, ${d} 누르면 슬로우 러닝`], ['패스트 러닝(fast running)', () => ''], ['숨 고르기(catching breath)', () => '숨을 다 썼어요. 무릎을 짚고 숨을 골라요'], ['부딪혔어요', () => '잠깐 숨을 고르고 걷기부터 다시 가요']];
+  ['준비(ready)', (u, d, t) => `${t ? '[빠르게] 버튼을' : '↑ 또는 Shift를'} 한 번 누르면 걷기 시작해요`], ['걷기', u => `천천히 걸으며 숨을 빠르게 채워요. ${u} 누르면 조깅`], ['조깅', (u, d) => `숨이 그대로 유지돼요. ${u} 누르면 템포러닝, ${d} 누르면 걷기`],
+  ['템포러닝', (u, d) => `숨이 조금씩 줄어요. ${u} 누르면 질주, ${d} 누르면 조깅`], ['질주', () => ''], ['숨 고르기(catching breath)', () => '숨을 다 썼어요. 무릎을 짚고 숨을 골라요'], ['부딪혔어요', () => '잠깐 숨을 고르고 걷기부터 다시 가요']];
 export class UI {
   constructor(root, touch) {
     this.root = root; this.touch = touch; this.on = {}; root.dataset.touch = touch ? 1 : 0;
@@ -60,7 +60,7 @@ export class UI {
   note(n, t) { const g = this.g; clearTimeout(this.nt); this.nt = setTimeout(() => { if (this.g === g && g) { const x = this.x; this.gear(...g); if (g[0] === 4) this.boost(x); } }, 2600); this.txt('gn', n); this.txt('gs', t); const e = this.hud.querySelector('.gear'); e.classList.remove('on'); void e.offsetWidth; e.classList.add('on'); }
   gear(g, rested) { this.g = [g, rested]; const [n, f] = GEARS[g], t = this.touch, u = t ? '[빠르게]' : '↑', d = t ? '[느리게]' : '↓'; this.txt('gn', n); if (g === 4) this.boost(1.5); else this.txt('gs', g === 0 && rested ? `숨을 절반 되찾았어요. ${t ? '[빠르게] 버튼을' : '↑ 또는 Shift를'} 한 번 누르면 다시 걸어요` : f(u, d, t)); const e = this.hud.querySelector('.gear'); e.dataset.g = g; e.classList.remove('on'); void e.offsetWidth; e.classList.add('on'); }
   // 패스트 러닝이 지금 노멀의 몇 배인지
-  boost(x) { this.x = x; const u = this.touch ? '[빠르게]' : '↑'; this.txt('gs', (n => x > (this.top || 2) - .001 ? `최고 속도 ${n(x)}배! ${u} 연타로 유지, 멈추면 노멀로` : `지금 ${n(x)}배! ${u} 연타하면 ${n(this.top || 2)}배까지, 멈추면 노멀로`)(v => v.toFixed(Math.round(v * 100) % 10 ? 2 : 1))); }
+  boost(x) { this.x = x; const u = this.touch ? '[빠르게]' : '↑'; this.txt('gs', (n => x > (this.top || 2) - .001 ? `최고 속도 ${n(x)}배! ${u} 연타로 유지, 멈추면 템포러닝으로` : `지금 ${n(x)}배! ${u} 연타하면 ${n(this.top || 2)}배까지, 멈추면 템포러닝으로`)(v => v.toFixed(Math.round(v * 100) % 10 ? 2 : 1))); }
   num(t) { const e = this.big; e.textContent = t; e.className = 'big'; void e.offsetWidth; e.classList.add('on'); }
   // 화면이 완전히 어두워진 뒤에 자리를 옮기고, 새 자리의 풀과 바위가 다 놓인 다음(몇 장 그린 뒤) 밝힌다
   black(f) { if (this.dark) return; this.dark = 1; this.fade.classList.add('on'); setTimeout(() => { f(); let n = 6; const w = () => { if (--n > 0) requestAnimationFrame(w); else { this.dark = 0; this.fade.classList.remove('on'); } }; w(); setTimeout(() => { n = 0; this.dark = 0; this.fade.classList.remove('on'); }, 900); }, 280); }

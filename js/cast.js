@@ -17,13 +17,13 @@ export const WEAR = {
 // voice: 숨소리 높이와 빠르기. intro 한 줄 소개, plus 강점, minus 약점
 export const CAST = {
   baram: { id: 'baram', name: '바람', type: '스피드형', tint: '#4cc3ff', sex: 'm', h: 1.78, stat: { n: 4.8, top: 2.2, dn: 4.4, df: 6.6, wr: 14, jc: 4, jh: .66, jt: .70, f: 7, hb: 15, ht: 1.15, hv: .4, hg: .38, bs: 1, bb: 0 }, voice: { f: 1, r: 1 },
-    intro: '한번 달아오르면 아무도 못 말리는 스피드광', plus: '패스트 러닝이 2.2배까지, 넷 중 가장 빨라요', minus: '숨이 빨리 줄고, 걸리면 크게 느려져요', move: { lean: 0, chin: 0, sway: 0, twist: 0 } },
+    intro: '한번 달아오르면 아무도 못 말리는 스피드광', plus: '질주가 2.2배까지, 넷 중 가장 빨라요', minus: '숨이 빨리 줄고, 걸리면 크게 느려져요', move: { lean: 0, chin: 0, sway: 0, twist: 0 } },
   hyunmu: { id: 'hyunmu', name: '현무', type: '헬창형', tint: '#b6ff1a', sex: 'm', h: 1.83, stat: { n: 4.7, top: 1.9, dn: 4.2, df: 5.0, wr: 14, jc: 5, jh: .66, jt: .70, f: 10, hb: 0, ht: 0, hv: 1, hg: 1, bs: 0, bb: 5 }, voice: { f: .74, r: .92 },
-    intro: '돌부리쯤은 그냥 밀고 가는 든든한 바위', plus: '걸려도 안 느려지고, 사람도 밀고 지나가요. 감귤로 숨이 더 차요', minus: '노멀 속도가 가장 느리고, 점프하거나 사람을 밀 때 숨이 더 들어요', move: { lean: -1, chin: 0, sway: 0, twist: 2.5 } },
+    intro: '돌부리쯤은 그냥 밀고 가는 든든한 바위', plus: '걸려도 안 느려지고, 사람도 밀고 지나가요. 감귤로 숨이 더 차요', minus: '템포러닝 속도가 가장 느리고, 점프하거나 사람을 밀 때 숨이 더 들어요', move: { lean: -1, chin: 0, sway: 0, twist: 2.5 } },
   pado: { id: 'pado', name: '파도', type: '크로스핏형', tint: '#ff7cc4', sex: 'f', h: 1.66, stat: { n: 4.8, top: 1.95, dn: 4.0, df: 5.4, wr: 20, jc: 0, jh: .86, jt: .80, f: 7, hb: 15, ht: 1.15, hv: .4, hg: .38, bs: 1, bb: 0 }, voice: { f: 1.2, r: 1.05 },
     intro: '통통 튀어 오르는 바닷가의 점프 대장', plus: '높이 뛰어도 숨이 안 줄고, 걸으면 숨이 빨리 차요', minus: '걸리면 크게 느려져요', move: { lean: 1, chin: 0, sway: 2, twist: 1 } },
   oreum: { id: 'oreum', name: '오름', type: '전문 러너형', tint: '#ffb02e', sex: 'f', h: 1.72, stat: { n: 5.5, top: 1.7, dn: 2.2, df: 4.6, wr: 14, jc: 4, jh: .66, jt: .70, f: 7, hb: 12, ht: .85, hv: .5, hg: .45, bs: 1, bb: 0 }, voice: { f: 1.26, r: 1 },
-    intro: '끝까지 흐트러지지 않는 차분한 장거리 러너', plus: '노멀 러닝이 가장 빠르고, 숨이 천천히 줄어요', minus: '패스트 러닝이 1.7배까지만 올라가요', move: { lean: 1, chin: 1, sway: 2, twist: -1 } },
+    intro: '끝까지 흐트러지지 않는 차분한 장거리 러너', plus: '템포러닝이 가장 빠르고, 숨이 천천히 줄어요', minus: '질주가 1.7배까지만 올라가요', move: { lean: 1, chin: 1, sway: 2, twist: -1 } },
 };
 export const WHO = 'baram', whoOf = id => CAST[id] ? id : WHO; // 처음 고르는 사람. 모르는 이름이면 이 사람으로
 for (const k in CAST) CAST[k].wear = WEAR[k];
