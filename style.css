@@ -84,3 +84,5 @@ h1,h2,p,dl,dd{margin:0}button{font:inherit;color:inherit;border:0;background:non
 /* 옆으로 눕힌 휴대폰: 제목을 한 줄로 놓아 출발 단추까지 한 화면에 들어오게 한다 */
 @media (orientation:landscape) and (max-height:400px){.title h1{font-size:clamp(30px,12.5vh,50px)}.title h1 span{display:inline}.slo{margin-top:.3em}.best{margin-top:2px}.cl{margin-bottom:5px}}
 @media (orientation:landscape) and (max-height:290px){.best,.eye{display:none}}
+/* 버전: 오른쪽 위. 달리고 돌아오면 그 자리에 단추가 있으니 그 밑으로 */
+.ver{position:absolute;right:var(--r);top:calc(var(--t) + 2px);font-size:14px;font-weight:700;letter-spacing:.01em;opacity:.92;text-shadow:0 1px 3px rgba(6,16,28,.6),0 0 14px rgba(6,16,28,.45);font-variant-numeric:tabular-nums}#ui:has(>.bar) .ver{top:calc(var(--t) + 52px)}

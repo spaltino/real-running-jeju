@@ -77,7 +77,8 @@ export class Run {
   }
   // 길 위의 사람들과 함께 한 걸음. 닿으면 부딪힌다. 점프로는 넘을 수 없다
   crowd(dt, lim) {
-    const P = this.people; P.step(dt, this); if (!this.c.bs) return this.plow(P); if (this.free > 0) this.free -= dt; const c = P.touch(this); if (P.near) { const n = P.near; P.near = null; if (this.free <= 0) this.emit('pass', n); }
+    const P = this.people; P.step(dt, this); const plow = !this.c.bs; if (this.free > 0) this.free -= dt; const c = plow ? this.plow(P) : P.touch(this); if (P.near) { const n = P.near; P.near = null; if (this.free <= 0) this.emit('pass', n); } /* 스쳐 지나는 바람 소리 */
+    if (this.v < .25) this.free = Math.max(this.free, .8); /* 쉬는 동안 옆에 와 있던 사람과, 다시 걷기 시작하자마자 부딪히지 않게 */
     if (!c || this.free > 0 || this.v < .25 /* 서 있는 나는 저쪽에서 피해 간다 */ || this.s >= this.F.L) return; const k = P.knock(c, this, lim), hard = this.v; this.hits++; this.bumps++; this.reeled = 0; this.free = SAFE + STOP; this.safe = Math.max(this.safe, 1.7); this.kick = { d: k.d, back: k.back, u: 0, y: this.y }; this.bside = k.side; this.v = 0; this.ld = 0; this.jt = -1; this.stum = 0; this.want = 0; this.boost = 0; this.tap = 0; this.hurt = Math.max(this.hurt, .45);
     if (this.gear !== 5) { this.stop = this.c.bs; this.shift(6); } /* 숨을 다 써서 쉬려던 참이면 5초 쉬기가 그대로 이어진다 */ this.emit('bump', c, hard);
   }
@@ -96,3 +97,15 @@ export class Run {
 }
 export const fmt = t => { t = Math.floor(t * 10 + 1e-6) / 10; const m = t / 60 | 0, s = t - m * 60; return m + ':' + (s < 10 ? '0' : '') + s.toFixed(1); };
 export const pace = v => { if (v < .5) return "-'--\""; const t = Math.round(1000 / v), m = t / 60 | 0; return m + "'" + String(t % 60).padStart(2, '0') + '"'; };
+
+// 시험용 자동 달리기(?auto=1): 돌을 피하고 나무는 뛰어넘고 사람을 비켜 간다. 숨이 모자라면 걷는다
+export function autopilot(R) {
+  const w = R.F.path(R.s).w; let goal = 0, jump = false; for (let i = R.at; i < R.items.length; i++) { const o = R.items[i], e = o.s - R.s; if (e < .2) continue; if (e > 9) break; if (o.t === 'log' && e < R.v * .30) jump = true; if (o.t === 'stone' && Math.abs(o.d - R.d) < .75) { goal = o.d > 0 ? o.d - 1.0 : o.d + 1.0; break; } if (o.t === 'fruit' && !o.got && e < 6 && goal === 0) goal = o.d; }
+  goal = clamp(goal, -w + .2, w - .2); if (R.people) goal = dodge(R, goal, w); R.ax = clamp((goal - R.d) * 2.2, -1, 1); R.low = R.breath < 15 || R.low && R.breath < 85; if ((R.bt = (R.bt || 0) + 1) % 15 === 0) R.low ? R.down() : R.up(); if (jump) R.jump();
+}
+// 사람 피하기: 2.6초 앞까지 0.1초마다 모두가 어디 있을지 그려 보고, 닿지 않게 옮겨 갈 수 있는 길 가운데 가려던 곳에 가장 가까운 길로
+export function dodge(R, goal, w) {
+  const P = [], N = 26, C = .1, T = .1, v = Math.max(R.v, .8), step = Math.max(1, Math.floor((1.5 + v * .30) * clamp(v / 3, 0, 1) * .7 * T / C + .3)), m = Math.floor((w + .1) / C), M = m * 2 + 1;   for (const u of R.people.units) { if (!u.on) continue; const e = u.s - R.s, c = u.v * u.dir - v; if (e > -1.5 && e + c * N * T < 1.5 || Math.abs(e) < 2) { P.push([e, c, u.d, u.hw + .20, u.hl + .30]); } } for (let i = R.at; i < R.items.length; i++) { const o = R.items[i], e = o.s - R.s; if (e > v * N * T + 1) break; if (o.t === 'stone' && e > -.6) P.push([e, -v, o.d, o.r + .16, o.r + .15]); } if (!P.length) return goal;
+  let V = new Float32Array(M); for (let i = 0; i < M; i++) V[i] = Math.abs((i - m) * C - goal) * .5; const B = []; for (let n = N; n >= 0; n--) { const X = new Float32Array(M), b = new Int8Array(M); for (let i = 0; i < M; i++) { const d = (i - m) * C; let p = Math.abs(d - goal) * .02; for (const [e, c, q, r, l] of P) { const a = Math.max(0, Math.abs(e + c * n * T) - l - Math.abs(c) * T * .5) / Math.max(.8, Math.abs(c)); if (a > 1) continue; const k = Math.abs(d - q) - r; if (k < .3) p += (k < .05 ? 60 : 8 * (.3 - k)) * (a < .06 ? 1 : .03 * (1 - a)); } /* 닿기 1초 전부터 조금씩 꺼린다: 미리 비킨다 */ let g = 1e9; for (let j = -step; j <= step; j++) { const x = i + j; if (x < 0 || x >= M) continue; const y = V[x] + Math.abs(j) * .03; if (y < g) { g = y; b[i] = j; } } X[i] = p + g; } V = X; B.unshift(b); }
+  let i = clamp(Math.round(R.d / C) + m, 0, M - 1); for (let n = 0; n < 4; n++) i += B[n][i]; return (i - m) * C;
+}
