@@ -5,8 +5,8 @@ import { Site, Field, View, Planter, hash, noise, fbm2 } from './scatter.js';
 import { PV, PF, GC, Wind } from './plantlight.js';
 import { Pines } from './trees.js';
 const lo = Q.lo;
-// 풀과 억새를 장면에 넣지 않는다: 윈도우 내장 그래픽은 풀을 처음 그릴 때 그래픽이 끊긴다. ?nograss=1 은 어디서나 끄고, ?nograss=0 은 다시 켠다
-const NG = Q.arg.get('nograss') === '1' || SAFE && Q.arg.get('nograss') !== '0';
+// ?nograss=1 은 풀과 억새를 장면에서 뺀다(원인 가르기용). 윈도우 내장 그래픽의 끊김은 꼭짓점의 그림 읽기를 없앤 뒤(v.2.9) 풀을 켜도 열렸다
+const NG = Q.arg.get('nograss') === '1';
 // 풀잎 띠 하나 = 세로 마디 S 개. position = (몇 번째 잎, 뿌리에서 끝까지 0~1, 왼쪽 -1 / 오른쪽 1)
 export function blades(n, S) { const p = [], ix = []; for (let b = 0; b < n; b++) { const o = p.length / 3; for (let i = 0; i < S; i++) { const t = i / S; p.push(b, t, -1, b, t, 1); } p.push(b, 1, 0); for (let i = 0; i < S - 1; i++) { const k = o + i * 2; ix.push(k, k + 1, k + 2, k + 2, k + 1, k + 3); } const k = o + (S - 1) * 2; ix.push(k, k + 1, k + 2); } const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(p, 3)); g.setIndex(ix); return g; }
 // 네모 카드 n 장, 세로 마디 S 개
