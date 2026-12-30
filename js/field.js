@@ -7,6 +7,8 @@ export async function loadField(base = ST.dir) {
   const { hw, hh, hc, mw, mh, mc, x0, z0 } = J;
   // 새 코스의 집 앞마당: 풀 대신 다져진 자갈땅
   if (ST.town) { const R = J.road; for (let i = 0; i + 4 < R.length; i += 4) { const s = R[i + 3]; if (!ST.town.some(([a, b]) => s > a && s < b)) continue; const dx = R[i + 4] - R[i], dz = R[i + 6] - R[i + 2], l = Math.hypot(dx, dz); for (let o = 3; o < 15; o += mc * .5) for (let e = 0; e < 1; e += .2) { const x = R[i] + dx * e + dz / l * o, z = R[i + 2] + dz * e - dx / l * o, a = Math.round((x - x0) / mc), b = Math.round((z - z0) / mc); if (a < 0 || b < 0 || a >= mw || b >= mh) continue; const k = (b * mw + a) * 4; C[k + 1] = 255; A[k + 1] = A[k + 2] = 0; B[k + 2] = 0; } } }
+  // 길 옆 마을의 마당: [길 위 시작, 끝, 옆 거리 시작, 끝]
+  if (ST.yard) { const P = J.path; for (const [s0, s1, d0, d1] of ST.yard) for (let s = s0; s < s1; s += mc * .5) { const i = Math.round(s - J.s0) * 4, dx = P[i + 4] - P[i - 4], dz = P[i + 6] - P[i - 2], l = Math.hypot(dx, dz); for (let d = d0; d < d1; d += mc * .5) { const a = Math.round((P[i] - dz / l * d - x0) / mc), b = Math.round((P[i + 2] + dx / l * d - z0) / mc); if (a < 0 || b < 0 || a >= mw || b >= mh) continue; const k = (b * mw + a) * 4; C[k + 1] = 255; A[k + 1] = A[k + 2] = 0; B[k + 2] = 0; } } }
   const tH = new T.DataTexture(H, hw, hh, T.RedFormat, T.FloatType); tH.needsUpdate = true; U.uH.value = tH; U.uHG.value.set(x0, z0, hc, 0);
   const mk = m => { const t = new T.DataTexture(m, mw, mh, T.RGBAFormat, T.UnsignedByteType); t.minFilter = t.magFilter = T.LinearFilter; t.needsUpdate = true; return t; }; U.uMA.value = mk(A); U.uMB.value = mk(B); U.uMC.value = mk(C); U.uMG.value.set(x0, z0, mc, 0);
   const P = J.path, np = P.length / 4;

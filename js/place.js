@@ -126,14 +126,16 @@ vec4 stone(vec3 p,vec3 n,vec4 q,float sd,float ao,float moss){float px=length(fw
  float ms=moss*smoothstep(.35,.8,N.y+.6*(b-.5)+.4*(d-.5));al=mix(al,mix(vec3(.045,.080,.016),vec3(.105,.135,.030),d),ms);
  return vec4(lit(al,N,vP,.93,ao*mix(.35,1.05,t.z)*(1.-.5*pit),shadow(vP,N)*smoothstep(.02,.45,t.z),0.,.03),1.);}`;
 // 용암 재료 네 장을 한 장으로 모은다(파일은 땅 부품과 같은 것을 함께 쓴다)
-export async function makeWalls(F, keep, R_, own = null) { // own = 새 코스에서 쓸 때 { s0, s1 }: 사계리의 자리들은 뺀다
+export async function makeWalls(F, keep, R_, own = null) { // own = 새 코스에서 쓸 때 { s0, s1 }: 사계리의 자리들은 뺀다. { lines } 를 주면 그 줄만 쌓는다([[x, z] 반 미터 간격, 높이])
   const tLv = window.RUN.world.tL; // 땅의 현무암 그림을 함께 쓴다(다시 받지 않는다)
   const g = new T.Group(), R = roadAt(F), r = rng(31), lines = [], ST = [], free = (x, z) => x > F.x0 + 3 && x < F.x1 && z > F.z0 + 3 && z < F.z1 - 3 && F.mask(F.B, 2, x, z) < .25 && F.mask(F.C, 1, x, z) < .05 && F.mask(F.A, 0, x, z) < .05 && F.height(x, z) > 2 && !keep.some(h => { const dx = x - h[0], dz = z - h[1], c = Math.cos(h[4]), s = Math.sin(h[4]); return Math.abs(dx * c + dz * s) < h[2] + 2.2 && Math.abs(-dx * s + dz * c) < h[3] + 2.2; });
   // 담 줄 긋기: 찻길 뭍 쪽을 따라 하나, 밭 사이로 여럿
   const run = (f, L, h0, op = .06) => { let cur = [], gap = 0; for (let u = 0; u <= L; u += .5) { const [x, z] = f(u); if (gap > 0) gap -= .5; else if (r() < op / 30) gap = 3 + 2 * r(); if (gap <= 0 && free(x, z)) cur.push([x, z]); else if (cur.length > 8) lines.push([cur, h0 * (.92 + .16 * r())]), cur = []; else cur = []; } if (cur.length > 8) lines.push([cur, h0]); };
+  if (own?.lines) lines.push(...own.lines); else {
   const S0 = own ? own.s0 : -130, S1 = own ? own.s1 : 1395; run(u => { const s = S0 + u, p = R(s, -(F.rw + 4.3 + .5 * Math.sin(s * .05) + .25 * Math.sin(s * .21))); return [p.x, p.z]; }, S1 - S0, 1.0, .35);
   const cut = []; for (let s = S0 + 10; s < S1; s += 34 + 30 * r()) { const p = R(s, 0), a = (r() - .5) * .5, nx = p.tz, nz = -p.tx, dx = nx * Math.cos(a) - nz * Math.sin(a), dz = nx * Math.sin(a) + nz * Math.cos(a), k = r() * 9; cut.push(s); run(u => { const d = F.rw + 5 + u, w = 1.6 * Math.sin(u * .045 + k); return [p.x + dx * d - dz * w, p.z + dz * d + dx * w]; }, 120 + 60 * r(), 1.05); }
   for (const [o, q] of [[52, .8], [104, 1.1], [150, 1.3]]) for (let i = 0; i + 1 < cut.length; i++) { if (r() < .22) continue; const s0 = cut[i], s1 = cut[i + 1], j = o + (r() - .5) * 22, sl = (r() - .5) * 14; run(u => { const s = s0 + u, p = R(s, -(F.rw + j + sl * u / (s1 - s0) + q * Math.sin(s * .07))); return [p.x, p.z]; }, s1 - s0, 1.0); }
+  }
   if (!own) { const c = []; for (let s = 232; s < 262; s += .5) { const p = F.path(s), d = -(p.w + 1.95 + .35 * Math.sin(s * .22)); c.push([p.x - p.tz * d, p.z + p.tx * d]); } lines.push([c, .86, 1]); } // 흙길 옆 둔덕 밑을 받친 낮은 담
   // 돌 쌓기: 층마다 돌 크기를 달리하고, 사이에 틈을 남긴다
   const V = 4, CH = [], quat = new T.Quaternion(), eu = new T.Euler(), put = (c, x, y, z, s, yaw, tl) => { const v = r() * V | 0; quat.setFromEuler(eu.set((r() - .5) * tl, yaw + (r() < .5 ? 0 : Math.PI) + (r() - .5) * .5, (r() - .5) * tl)); c.st[v].push(x, y, z, s, quat.x, quat.y, quat.z, quat.w); };

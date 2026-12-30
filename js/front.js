@@ -1,7 +1,7 @@
 // 첫 화면과 조작법. 고정된 풍경 사진만 쓰고, 3D 코드는 하나도 부르지 않아 바로 뜬다
 import { ST, STAGES } from './stages.js';
 import { CAST, lastWho } from './cast.js';
-export const VERSION = 'v.2.5'; // 첫 화면 오른쪽 위에 보이는 버전. 올릴 때마다 바꾼다
+export const VERSION = 'v.2.6'; // 첫 화면 오른쪽 위에 보이는 버전. 올릴 때마다 바꾼다
 // 마지막에 고른 러너의 그 코스 최고 기록. 열쇠 이름은 game.js 의 KEY 와 같다
 const bestOf = id => { try { const w = lastWho(), t = JSON.parse(localStorage.getItem('real-running-jeju-best-4-' + (id ? 's' + id + '-' : '') + w))?.t; if (!(t > 0)) return ''; const q = Math.floor(t * 10 + 1e-6) / 10, m = q / 60 | 0, s = q - m * 60; return `${CAST[w].name} 최고 기록 ${m}:${s < 10 ? '0' : ''}${s.toFixed(1)}`; } catch { return ''; } };
 export const $ = (h, p) => { const t = document.createElement('template'); t.innerHTML = h.trim(); const e = t.content.firstChild; p?.append(e); return e; };
@@ -17,7 +17,7 @@ export function titleOf(root) {
       <div class="cov"><h1 aria-label="LET'S Running! JEJU"><span>LET’S</span><em>Running!</em><b>JEJU</b><small>4 COASTAL COURSES<i> · </i>3D VIRTUAL RUN</small></h1><p class="ver" aria-label="버전">${VERSION}</p><nav><button class="go" data-a="courses">코스 선택 →</button><button class="tx0" data-a="how">조작법</button></nav></div>
       <div class="crs"><button class="bk" data-a="cover" aria-label="첫 화면으로">←</button><div class="cs" role="group" aria-label="코스 선택">${STAGES.map(s => `<button data-a="stage" data-i="${s.id}"><b>${s.name}</b><small>${s.len}</small></button>`).join('')}</div><div class="ds"><p class="eye"></p><p class="say"></p><p class="best"></p></div><nav><button class="go" data-a="start"></button></nav></div></section>`, root);
   // 새 사진은 다 받아 풀린 다음에만 지금 사진 위로 서서히 떠오른다. 그때까지 밑의 사진은 그대로 두어 빈 화면이 보이지 않는다. 못 받으면 지금 사진을 지킨다
-  const fr = e.querySelector(".ph"), P = {}, load = i => P[i] ??= (() => { const p = $(`<picture><source media="(orientation:portrait)" srcset="assets/title/tall${i}.webp?v=2"><img alt="${STAGES[i].alt}" draggable="false"></picture>`), im = p.lastElementChild; p.ok = new Promise((ok, no) => { im.onload = ok; im.onerror = no; }).then(() => im.decode().catch(() => { })); p.ok.catch(() => { delete P[i]; p.remove(); }); fr.prepend(document.adoptNode(p)); im.src = `assets/title/wide${i}.webp?v=2`; return p; })();
+  const fr = e.querySelector(".ph"), P = {}, load = i => P[i] ??= (() => { const p = $(`<picture><source media="(orientation:portrait)" srcset="assets/title/tall${i}.webp?v=3"><img alt="${STAGES[i].alt}" draggable="false"></picture>`), im = p.lastElementChild; p.ok = new Promise((ok, no) => { im.onload = ok; im.onerror = no; }).then(() => im.decode().catch(() => { })); p.ok.catch(() => { delete P[i]; p.remove(); }); fr.prepend(document.adoptNode(p)); im.src = `assets/title/wide${i}.webp?v=3`; return p; })();
   let now = -1, z = 0, tm = 0, sel = ST.id; const pic = id => { now = id; const p = load(id); p.ok.then(() => { if (now !== id) return; p.style.zIndex = ++z; void p.offsetWidth; p.classList.add('on'); clearTimeout(tm); tm = setTimeout(() => { for (const k in P) if (+k !== id) P[k].classList.remove('on'); }, 700); }, () => { }); };
   e.querySelector('.cs').addEventListener('pointerover', x => { const b = x.target.closest('button'); if (b) load(+b.dataset.i); });
   // 고른 코스의 설명을 보여 준다
