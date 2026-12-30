@@ -5,16 +5,28 @@ export { T };
 const q = new URLSearchParams(location.search), phone = /iPhone|iPad|Android|Mobile/i.test(navigator.userAgent) || (navigator.maxTouchPoints > 1 && /Mac/.test(navigator.userAgent));
 // 화질: hi = 컴퓨터, lo = 휴대폰. 주소에 ?q=lo 를 붙이면 컴퓨터에서도 휴대폰 화질을 볼 수 있다
 // 3D 를 켜고 그래픽 이름을 본다. 내장 그래픽이나 지난번에 끊긴 기계는 컴퓨터라도 가벼운 화질로 연다(?q=hi 로 이길 수 있다)
-export const GL = document.getElementById('c')?.getContext('webgl2', { antialias: false, alpha: false, depth: false, stencil: false, powerPreference: 'high-performance', preserveDrawingBuffer: !!q.get('shot') }) || null;
+// 크롬은 그래픽이 거듭 끊긴 사이트에 2분쯤 3D 를 내주지 않는다. 그때는 포기하지 않고 기다리며 다시 청한다. 까닭은 why 에 남겨 안내문에 보여 준다
+export const gl0 = { why: '', held: 0 };
+export const GL = await (async () => {
+  const c = document.getElementById('c'); if (!c) return null; c.addEventListener('webglcontextcreationerror', e => { gl0.why = e.statusMessage || gl0.why; });
+  const ask = i => { try { return c.getContext('webgl2', { antialias: false, alpha: false, depth: false, stencil: false, ...(i % 2 ? {} : { powerPreference: 'high-performance' }), preserveDrawingBuffer: !!q.get('shot') }); } catch { return null; } };
+  let g = ask(0) || ask(1); if (g || q.get('shot')) return g;
+  const t0 = performance.now(), d = document.createElement('div'), h = document.createElement('h1'), p = document.createElement('p'); d.className = 'fail'; h.textContent = '그래픽을 다시 준비하고 있어요'; d.append(h, p); document.body.append(d); window.GWAIT = 1; gl0.held = 1;
+  const max = /disabled|not supported|unsupported/i.test(gl0.why) && !/block/i.test(gl0.why) ? 9 : 150;
+  for (let i = 2; !g; i++) { const s = Math.ceil(max - (performance.now() - t0) / 1000); if (s <= 0) break; p.textContent = max < 10 ? '3D 화면을 여는 중이에요' : `브라우저가 3D 를 잠시 막아 두었어요. 새로고침하지 말고 이대로 두면 풀리는 대로 저절로 열려요. 길어도 ${s}초`; await new Promise(r => setTimeout(r, 1000)); if (i % 3 === 0) g = ask(i / 3); }
+  d.remove(); window.GWAIT = 0; return g;
+})();
 export const GPU = (() => { try { const e = GL?.getExtension('WEBGL_debug_renderer_info'); return GL ? String(GL.getParameter(e ? e.UNMASKED_RENDERER_WEBGL : GL.RENDERER)) : ''; } catch { return ''; } })();
 export const weakGPU = n => /Intel/i.test(n) && !/Arc(\(TM\))? [AB]\d{3}/i.test(n) || /Radeon.*Graphics/i.test(n) && (!/ RX |Radeon Pro/i.test(n) || /RX Vega (3|6|8|10|11)\b/i.test(n)) || /GeForce (MX|GT |[89]\d\dM|9[1-4]0)|Adreno|Qualcomm|Mali|Basic Render|SwiftShader|llvmpipe|WARP/i.test(n);
 // 그래픽이 끊긴 적이 있는지. n 끊긴 횟수, at 마지막 때, open 여는 중(다 열리거나 화면을 떠나면 지운다. 남아 있으면 여는 도중에 죽은 것이다). 30일이 지나면 잊는다
 const GK = 'real-running-jeju-gfx', rd = () => { try { const g = JSON.parse(localStorage.getItem(GK)); return g && Date.now() - g.at < 2592e6 ? g : { n: 0 }; } catch { return { n: 0 }; } }, wr = g => { try { localStorage.setItem(GK, JSON.stringify({ ...g, at: Date.now() })); } catch { } };
 export const gfx = { lost() { const g = rd(); wr({ n: g.n + 1 }); }, open() { wr({ ...rd(), open: 1 }); }, done() { const g = rd(); if (g.open) wr({ n: g.n }); } };
-{ const g = rd(); if (g.open) wr({ n: g.n + 1 }); } const cuts = rd().n;
+{ const g = rd(); if (g.open || gl0.held) wr({ n: Math.max(g.n + 1, gl0.held && GL ? 2 : 0) }); } const cuts = rd().n;
 export const Q = { lo: (q.get('q') || (phone || cuts || weakGPU(GPU) ? 'lo' : 'hi')) === 'lo', min: q.get('q') === 'lo' || cuts > 0 && q.get('q') !== 'hi', tiny: cuts > 1 && q.get('q') !== 'hi', phone, arg: q };
 // 그래픽에 맡긴 일이 끝날 때까지 화면을 막지 않고 기다린다. 무거운 일을 한꺼번에 몰아 맡기지 않으려고 쓴다
-export const idle = async gl => { const s = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0); gl.flush(); if (!s) return; const t = performance.now(); for (;;) { await new Promise(r => setTimeout(r, 2)); const k = gl.clientWaitSync(s, 0, 0); if (k === gl.ALREADY_SIGNALED || k === gl.CONDITION_SATISFIED || k === gl.WAIT_FAILED || gl.isContextLost() || performance.now() - t > 20000) break; } gl.deleteSync(s); };
+// 한 번에 1.5초까지만 기다린다. 윈도우(D3D11)에서는 끝났다는 신호가 늦거나 안 올 수 있다. 화면이 가려져도 멈추지 않게 한 프레임은 시간으로도 센다
+export const beat = () => new Promise(r => { let k = 0; const f = () => { if (!k) { k = 1; r(); } }; requestAnimationFrame(f); setTimeout(f, 40); });
+export const idle = async (gl, max = 1500) => { const s = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0), t = performance.now(); gl.flush(); await beat(); if (!s) return; while (!gl.isContextLost() && performance.now() - t < max) { if (gl.clientWaitSync(s, 0, 0) !== gl.TIMEOUT_EXPIRED) break; await new Promise(r => setTimeout(r, 3)); } gl.deleteSync(s); };
 const v = x => ({ value: x });
 // 잡음 재료: 칸마다 난수를 담은 그림. 화소마다 난수를 여덟 번씩 셈하는 대신 그림을 한 번 읽는다(먼 섬과 산, 바위 색이 이것으로 훨씬 가벼워졌다)
 const noiseTex = () => { let s = 7; const r = () => { s = Math.imul(s ^ s >>> 15, 0x2c1b3c6d) + 0x9e3779b9 | 0; let t = Math.imul(s ^ s >>> 13, 0x297a2d39); return (t ^ t >>> 16) >>> 0; }, fill = n => { const a = new Uint32Array(n); for (let i = 0; i < n; i++) a[i] = r(); return new Uint8Array(a.buffer); }, set = t => { t.minFilter = t.magFilter = T.LinearFilter; t.wrapS = t.wrapT = t.wrapR = T.RepeatWrapping; t.needsUpdate = true; return t; }; return [set(new T.DataTexture(fill(65536), 256, 256)), set(new T.Data3DTexture(fill(262144), 64, 64, 64))]; }, [N2, N3] = noiseTex();

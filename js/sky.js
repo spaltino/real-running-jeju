@@ -93,10 +93,10 @@ export async function makeSky(F) {
   return {
     group: o, cover: () => cover,
     // 첫 구름 그림 두 장을 좁은 띠로 나눠 그린다. 한 번에 그리면 약한 그래픽이 멈춘 것으로 여겨져 꺼진다
-    async warm(cam, stage) {
-      if (ready) return; R = stage.R; const gl = R.getContext(), old = R.getRenderTarget(), N = lo ? 16 : 48; init(); R.setRenderTarget(old); await idle(gl); const cl = U.uCl.value; key = cl.x.toFixed(3) + ',' + U.uSun.value.toArray().map(q => q.toFixed(3)).join(); begin(cam, 0); pos[1].copy(pos[0]); shade(); R.setRenderTarget(old); await idle(gl);
-      for (const i of [0, 1]) for (let j = 0; j < N; j++) { strip(map[i], Math.round(W * j / N), Math.round(W * (j + 1) / N)); R.setRenderTarget(old); await idle(gl); if (gl.isContextLost()) return; }
-      u.m0.value = map[0].texture; u.m1.value = map[1].texture; u.mk.value = 0; half(qa, true); U.uClM.value = atl.texture; R.setRenderTarget(old); ready = true; await idle(gl);
+    async warm(cam, stage, say) {
+      if (ready) return; R = stage.R; const gl = R.getContext(), old = R.getRenderTarget(), N = lo ? 16 : 48; init(); R.setRenderTarget(old); await stage.calm(); const cl = U.uCl.value; key = cl.x.toFixed(3) + ',' + U.uSun.value.toArray().map(q => q.toFixed(3)).join(); begin(cam, 0); pos[1].copy(pos[0]); shade(); R.setRenderTarget(old); await stage.calm();
+      for (const i of [0, 1]) for (let j = 0; j < N; j++) { if (i && stage.late()) { u.m0.value = map[0].texture; u.mk.value = 0; R.setRenderTarget(map[1]); qm.render(R); R.setRenderTarget(old); break; } strip(map[i], Math.round(W * j / N), Math.round(W * (j + 1) / N)); R.setRenderTarget(old); say?.((i * N + j + 1) / (2 * N)); await stage.calm(); if (gl.isContextLost()) return; }
+      u.m0.value = map[0].texture; u.m1.value = map[1].texture; u.mk.value = 0; half(qa, true); U.uClM.value = atl.texture; R.setRenderTarget(old); ready = true; await stage.calm();
     },
     update(cam, dt, stage) {
       R = stage.R; const old = R.getRenderTarget(), cl = U.uCl.value, L = U.uSun.value; if (!ready) init();

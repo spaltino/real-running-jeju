@@ -1,5 +1,5 @@
 // 시작점: 재료를 읽고 무대를 차린다
-import { T, U, Q, mod, NETS, GPU, gfx, later, work } from './core.js';
+import { T, U, Q, mod, NETS, GPU, gl0, beat, gfx, later, work } from './core.js';
 import { Stage } from './stage.js';
 import { loadField } from './field.js';
 import { shoot } from './shot.js';
@@ -12,13 +12,13 @@ const G = window.RUN = { missing: [], lib: {}, errs }, t0 = performance.now(), o
 const shot = !!Q.arg.get('shot'), ui = shot ? null : new UI(document.getElementById('ui'), Q.phone); const early = !!(ui && window.EARLY); let done = 0; window.homeOff?.();
 // 첫 화면에서 넘어왔으면, 바닷길을 받는 동안 러너부터 고르게 한다. 준비가 끝나면 play.js 가 이어받는다
 const E = G.early = early ? { go: 0 } : null; if (!early) ui?.show('load'); else {
-  const ids = Object.keys(CAST), ch = id => ui.choose(id, bestTime(id)), turn = k => ch(ids[(ids.indexOf(ui.shown) + k + ids.length) % ids.length]), run = () => { E.go = 1; show(); }, home = () => location.reload(), show = () => { if (E.go) ui.ready2(CAST[ui.shown].name, G.pct()); };
-  ui.off = 1; ui.load.remove(); Object.assign(ui.on, { turn, prev: () => turn(-1), next: () => turn(1), who: b => ch(b.dataset.i), run, home }); ui.show('pick'); ch(whoOf(Q.arg.get('who') || lastWho())); const iv = setInterval(show, 200), key = e => { if (e.repeat || e.metaKey || e.ctrlKey || e.altKey) return; const c = e.code, b = e.target.closest?.('button'); if (c === 'ArrowLeft' || c === 'KeyA') turn(-1); else if (c === 'ArrowRight' || c === 'KeyD') turn(1); else if ((c === 'Enter' || c === 'Space') && !b) { e.preventDefault(); run(); } else if (c === 'Escape') home(); }; addEventListener('keydown', key); E.end = () => { clearInterval(iv); removeEventListener('keydown', key); };
-} const late = !shot && !Q.arg.get('film'), MB = (ST.mb || [16, 13])[Q.lo ? 1 : 0] * 1e6, bar = () => ui?.progress(.9 * Math.min(1, NETS.got / MB) + .1 * done / 6, Math.min(NETS.got, MB) / 1e6, MB / 1e6), tick = () => { done++; bar(); }; NETS.on = bar; /* 바닷길과 달릴 사람을 합쳐 얼마나 받았는지(0~1) */ G.pct = () => Math.min(.99, NETS.run[1] ? .68 + .32 * NETS.run[0] / NETS.run[1] : .68 * NETS.got / MB); // late = 첫 화면에는 사람이 없으니, 달리는 사람은 첫 화면이 뜬 다음에 받는다
+  const ids = Object.keys(CAST), ch = id => ui.choose(id, bestTime(id)), turn = k => ch(ids[(ids.indexOf(ui.shown) + k + ids.length) % ids.length]), run = () => { E.go = 1; show(); }, home = () => location.reload(), show = () => { if (E.go) ui.ready2(CAST[ui.shown].name, G.pct(), G.step); };
+  ui.off = 1; ui.load.remove(); Object.assign(ui.on, { turn, prev: () => turn(-1), next: () => turn(1), who: b => ch(b.dataset.i), run, home }); ui.show('pick'); ch(whoOf(Q.arg.get('who') || lastWho())); const iv = setInterval(show, 200), key = e => { if (e.repeat || e.metaKey || e.ctrlKey || e.altKey) return; const c = e.code, b = e.target.closest?.('button'); if (c === 'ArrowLeft' || c === 'KeyA') turn(-1); else if (c === 'ArrowRight' || c === 'KeyD') turn(1); else if ((c === 'Enter' || c === 'Space') && !b) { e.preventDefault(); run(); } else if (c === 'Escape') home(); }; addEventListener('keydown', key); /* 가벼운 화질로 다시 연 참이면 고른 사람과 출발까지 이어 간다 */ try { const w = sessionStorage.getItem('real-running-jeju-run'); sessionStorage.removeItem('real-running-jeju-run'); if (CAST[w]) { ch(w); run(); } } catch { } E.end = () => { clearInterval(iv); removeEventListener('keydown', key); };
+} const late = !shot && !Q.arg.get('film'), MB = (ST.mb || [16, 13])[Q.lo ? 1 : 0] * 1e6, bar = () => ui?.progress(.9 * Math.min(1, NETS.got / MB) + .1 * done / 6, Math.min(NETS.got, MB) / 1e6, MB / 1e6), tick = () => { done++; bar(); }; NETS.on = bar; /* 바닷길과 달릴 사람을 합쳐 얼마나 받았는지(0~1) */ let pk = 0, pn = 0; G.pct = () => pk = Math.max(pk, Math.min(.99, pn < .98 ? pn || .70 * Math.min(1, NETS.got / (MB * .7)) : .98 + (NETS.run[1] ? .01 * NETS.run[0] / NETS.run[1] : 0))); /* 받기 0~70%, 무대 준비 70~98%, 사람 98~99% */ G.steps = []; G.say = (n, k) => { if (n !== G.step) { G.steps.push([n, Math.round(performance.now() - t0)]); console.info('[준비]', n || '끝', Math.round(performance.now() - t0) + 'ms'); } G.step = n; pn = .70 + .28 * k; ui?.progress(G.pct()); }; // late = 첫 화면에는 사람이 없으니, 달리는 사람은 첫 화면이 뜬 다음에 받는다
 // 꼭 필요한 것이 빠지면 검은 화면 대신 까닭을 알려 준다(index.html 의 fail)
 const fail = (a, b, e) => { if (e) ce(e); window.fail?.(a, b); throw e || Error(a); }, NET = ['바닷길을 다 불러오지 못했어요', '인터넷 연결을 확인하고 다시 시도해 주세요.'];
 const HOW = Q.phone ? '브라우저를 완전히 껐다 켠 뒤 다시 열어 주세요.' : '브라우저를 완전히 껐다 켠 뒤 다시 열어 주세요. 그래도 안 되면 브라우저 설정에서 그래픽 가속이 켜져 있는지 봐 주세요.';
-let S, F; G.gpu = GPU; try { S = G.S = new Stage(document.getElementById('c')); } catch (e) { fail('3D 화면을 열지 못했어요', HOW, e); }
+let S, F; G.gpu = GPU; try { S = G.S = new Stage(document.getElementById('c')); } catch (e) { fail('3D 화면을 열지 못했어요', HOW + ' [' + (gl0.why || e.message || '까닭 모름') + ' · ' + (GPU || '그래픽 이름 없음') + ']', e); }
 document.getElementById('c').addEventListener('webglcontextlost', e => { e.preventDefault(); if (!shot) { gfx.lost(); window.fail?.('그래픽이 끊겼어요', '다음에는 더 가벼운 화질로 열어요. ' + HOW + ' 최고 기록은 그대로 남아 있어요.'); } });
 G.noise = shot ? null : work('noise').catch(() => null); try { F = G.F = await loadField(); } catch (e) { fail(...NET, e); } tick();
 if (ST.mir) document.getElementById('c').style.transform = 'scaleX(-1)'; if (ST.haze) S.light.haze = ST.haze;
@@ -37,5 +37,8 @@ if (!ST.id) F.isl = { ...F.isl, x: 766, z: -1157, k: 1.6 }; G.isl = F.isl; // �
 later.add(async () => { G.place_ = await part('place', m => m.makePlace(F, S), true); }); if (G.world) { later.add(() => G.world.more()); later.add(() => G.world.fine()); } if (!late) await later.all();
 G.place = (s, side = 0) => { const p = F.path(s), x = p.x - p.tz * side, z = p.z + p.tx * side; G.pos = { x, y: F.height(x, z), z, yaw: Math.atan2(p.tx, p.tz), s, side }; U.uRun.value.set(x, G.pos.y, z, .45); S.foc.set(x, G.pos.y + 1, z); };
 G.sim = (dt, a = {}) => { G.runner?.set?.({ ...G.pos, speed: a.speed ?? 4.2, state: a.state || 'run', dt }); };
-if (!shot) { gfx.open(); addEventListener('pagehide', () => gfx.done()); await S.prime(); if (S.gl.isContextLost()) throw Error('그래픽이 끊김'); }
+if (!shot) { gfx.open(); addEventListener('pagehide', () => gfx.done()); const ok = await S.prime({ say: G.say, ms: +(Q.arg.get('prime') || 20000), quit: !Q.lo }); if (S.gl.isContextLost()) throw Error('그래픽이 끊김');
+  // 고화질 준비가 너무 오래 걸리면 가벼운 화질로 한 번만 다시 연다(q=lo 가 붙으니 되풀이되지 않는다). 가벼운 화질에서는 남은 기다림을 건너뛰고 그대로 간다
+  if (!ok && !Q.lo) { console.info('[준비] 오래 걸려 가벼운 화질로 다시 엶'); gfx.done(); try { sessionStorage.setItem('real-running-jeju-go', 1); if (E?.go) sessionStorage.setItem('real-running-jeju-run', ui.shown); } catch { } const u = new URL(location.href); u.searchParams.set('q', 'lo'); location.replace(u); await new Promise(() => { }); }
+  G.say('출발선 그리는 중', .95); await beat(); }
 if (shot) await shoot(G, errs); else try { await (await mod(r => import('./play.js' + r))).play(G, ui); } catch (e) { fail(...NET, e); }

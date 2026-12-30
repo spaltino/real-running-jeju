@@ -1,5 +1,5 @@
 // 화면 마무리: 구석 그늘, 닿는 그림자, 빛줄기, 번짐, 눈의 밝기 적응, 달릴 때의 흔들림 번짐, 색
-import { T, U, Q } from './core.js';
+import { T, U, Q, GPU, weakGPU } from './core.js';
 import { ST } from './stages.js';
 import { FullScreenQuad } from '../vendor/postprocessing/Pass.js';
 const VS = 'out vec2 u;void main(){u=uv;gl_Position=vec4(position.xy,0.,1.);}', HF = T.HalfFloatType, v = x => ({ value: x });
@@ -9,8 +9,10 @@ const quad = (fs, un, def = {}) => new FullScreenQuad(new T.ShaderMaterial({ gls
 const DEP = 'uniform sampler2D dep;uniform vec2 nf,px;uniform mat4 pi,pm,vi,vw;float Z(vec2 p){float z=textureLod(dep,p,0.).r;return nf.x*nf.y/(nf.y-z*(nf.y-nf.x));}vec3 VP(vec2 p){vec4 c=pi*vec4(p*2.-1.,1.,1.);vec3 d=c.xyz/c.w;return d/-d.z*Z(p);}float ign(vec2 p){return fract(52.9829189*fract(dot(p,vec2(.06711056,.00583715))));}';
 export class Post {
   constructor(R) {
-    this.R = R; const lo = this.lo = Q.lo, mk = (w = 4, h = 4) => new T.WebGLRenderTarget(w, h, { type: HF, depthBuffer: false }), mc = () => { const r = new T.WebGLRenderTarget(4, 4, { ...RGB, depthBuffer: false }); r.texture.internalFormat = R11; return r; }; this.rt = new T.WebGLRenderTarget(4, 4, { ...RGB, samples: 4 }); this.rt.texture.internalFormat = R11; this.rt.depthTexture = new T.DepthTexture(4, 4, T.UnsignedIntType);
-    const n = lo ? 5 : 6; this.ha = mk(); this.hb = mk(); this.dn = Array.from({ length: n }, mc); this.up = Array.from({ length: n - 1 }, mc); this.ex = [mk(1, 1), mk(1, 1)]; this.ei = 0;
+    this.R = R; const lo = this.lo = Q.lo, mk = (w = 4, h = 4) => new T.WebGLRenderTarget(w, h, { type: HF, depthBuffer: false });
+    // plain = 겹쳐 그리기(MSAA) 없는 RGBA16F. 내장 그래픽과 가벼운 화질은 처음부터 이것을 쓴다. 외장 그래픽의 고화질만 4바이트 형식에 네 번 겹쳐 그린다
+    this.plain = lo || weakGPU(GPU);
+    const n = lo ? 5 : 6; this.ha = mk(); this.hb = mk(); this.n = n; this.build(); this.ex = [mk(1, 1), mk(1, 1)]; this.ei = 0;
     const X = this.X = { col: v(this.rt.texture), dep: v(this.rt.depthTexture), ha: v(this.hb.texture), blo: v(this.up[0].texture), exT: v(null), nf: v(new T.Vector2()), px: v(new T.Vector2()), pi: v(new T.Matrix4()), pm: v(new T.Matrix4()), vi: v(new T.Matrix4()), vw: v(new T.Matrix4()), pv: v(new T.Matrix4()), sv: v(new T.Vector3()), sp: v(new T.Vector3()), sc: U.uSunC, run: U.uRun, t: v(0), blur: v(0), expo: v(1), sat: v(1), shaft: v(1), vig: v(1), cl: U.uClay, res: U.uRes, hurt: v(0) };
     // 반 크기: r = 구석 그늘, g = 해 쪽으로 짧게 더듬어 찾은 닿는 그림자, b = 빛줄기
     this.qA = quad(`${DEP}uniform vec3 sv,sp;uniform sampler2D col;void main(){float j=ign(gl_FragCoord.xy),z=Z(u),ao=1.,cs=1.,ray=0.;
@@ -33,7 +35,19 @@ c=aces(c*1.35);float l=dot(c,vec3(.2126,.7152,.0722));c=mix(vec3(l),c,sat);c=mix
 c=mix(12.92*c,1.055*pow(max(c,vec3(1e-5)),vec3(1./2.4))-.055,step(vec3(.0031308),c));c+=(fract(sin(dot(gl_FragCoord.xy+t*17.,vec2(12.9898,78.233)))*43758.5453)-.5)*(.022*(1.-l*.6));o=vec4(c,1.);}`, X);
     this.pv = new T.Matrix4(); this.v = new T.Vector3(); this.f = new T.Vector3(); this.first = 2;
   }
-  size(W, H) { this.rt.setSize(W, H); const w = W >> 1, h = H >> 1; this.ha.setSize(w, h); this.hb.setSize(w, h); this.dn.forEach((r, i) => r.setSize(Math.max(2, W >> i + 1), Math.max(2, H >> i + 1))); this.up.forEach((r, i) => r.setSize(Math.max(2, W >> i + 1), Math.max(2, H >> i + 1))); this.X.px.value.set(1 / W, 1 / H); this.qB.material.uniforms.q.value.set(1 / w, 1 / h); this.first = 2; }
+  // 장면과 번짐을 그릴 곳을 만든다. 형식은 plain 이면 RGBA16F, 그것도 안 되면(byte) RGBA8
+  build() {
+    for (const r of [this.rt, ...this.dn || [], ...this.up || []]) if (r) { r.depthTexture?.dispose(); r.dispose(); }
+    const F = this.plain ? { type: this.byte ? T.UnsignedByteType : HF, format: T.RGBAFormat } : RGB, mc = o => { const r = new T.WebGLRenderTarget(4, 4, { ...F, depthBuffer: false, ...o }); if (!this.plain) r.texture.internalFormat = R11; return r; };
+    this.rt = mc({ depthBuffer: true, samples: this.plain ? 0 : 4 }); this.rt.depthTexture = new T.DepthTexture(4, 4, T.UnsignedIntType); this.dn = Array.from({ length: this.n }, () => mc()); this.up = Array.from({ length: this.n - 1 }, () => mc()); this.tested = 0;
+    if (this.X) { this.X.col.value = this.rt.texture; this.X.dep.value = this.rt.depthTexture; this.X.blo.value = this.up[0].texture; }
+  }
+  // 그릴 곳이 온전한지 그래픽에 물어본다. 아니면 한 단계 더 무난한 형식으로 다시 만든다
+  check(W, H) {
+    if (this.tested) return; this.tested = 1; const { R } = this, gl = R.getContext(), old = R.getRenderTarget(), bad = [this.rt, this.dn[0], this.up[0]].some(r => { R.setRenderTarget(r); return gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE; }); R.setRenderTarget(old);
+    if (!bad || gl.isContextLost() || this.byte) return; if (this.plain) this.byte = 1; this.plain = true; console.info('[준비] 그릴 곳의 형식을 바꿈:', this.byte ? 'RGBA8' : 'RGBA16F'); this.build(); this.size(W, H);
+  }
+  size(W, H) { this.rt.setSize(W, H); const w = W >> 1, h = H >> 1; this.ha.setSize(w, h); this.hb.setSize(w, h); this.dn.forEach((r, i) => r.setSize(Math.max(2, W >> i + 1), Math.max(2, H >> i + 1))); this.up.forEach((r, i) => r.setSize(Math.max(2, W >> i + 1), Math.max(2, H >> i + 1))); this.X.px.value.set(1 / W, 1 / H); this.qB.material.uniforms.q.value.set(1 / w, 1 / h); this.first = 2; this.check(W, H); }
   render(scene, cam, dt, o = {}) {
     const { R, X } = this; cam.updateMatrixWorld(); X.nf.value.set(cam.near, cam.far); X.pi.value.copy(cam.projectionMatrixInverse); X.pm.value.copy(cam.projectionMatrix); X.vi.value.copy(cam.matrixWorld); X.vw.value.copy(cam.matrixWorldInverse); X.pv.value.copy(this.pv); X.blur.value = this.first > 0 || !o.blur ? 0 : o.blur * Math.min(1.5, (1 / 60) / Math.max(dt, 1e-3)); X.t.value = (X.t.value + 1) % 97; X.expo.value = o.expo ?? ST.expo ?? 1; X.sat.value = o.sat ?? 1.06; X.hurt.value = o.hurt ?? 0;
     this.pv.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse); const S = U.uSun.value; this.v.copy(cam.position).addScaledVector(S, 3000).project(cam); X.sp.value.set(this.v.x * .5 + .5, this.v.y * .5 + .5, Math.min(1, Math.max(0, cam.getWorldDirection(this.f).dot(S) * 2.2 - .5))); if (Math.max(Math.abs(X.sp.value.x - .5), Math.abs(X.sp.value.y - .5)) > .8) X.sp.value.z = 0; /* 해가 화면 밖 멀리 있으면 빛줄기는 0 이니 찾지 않는다 */ X.sv.value.copy(S).transformDirection(cam.matrixWorldInverse);
