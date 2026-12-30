@@ -14,7 +14,7 @@ export const GEARS = [
 export class UI {
   constructor(root, touch) {
     this.root = root; this.touch = touch; this.on = {}; root.dataset.touch = touch ? 1 : 0;
-    this.load = $(`<section class="load"><h1>렛츠러닝 제주</h1><i><b></b></i><p>${ST.load}</p><small></small></section>`, root);
+    this.load = $(`<section class="load"><h1>LET’S Running! JEJU</h1><i><b></b></i><p>${ST.load}</p><small></small></section>`, root);
     this.title = titleOf(root); this.sel = ST.id;
     // 러너 고르기: 그림은 겹쳐 두고 고른 사람만 보인다
     this.pick = $(`<section class="pick" hidden><div class="ps">${IDS.map(i => `<figure data-i="${i}"><i></i><img alt="${CAST[i].name}" draggable="false"></figure>`).join('')}</div>
@@ -39,7 +39,7 @@ export class UI {
     const q = s => root.querySelector(s); this.e = { tm: q('.tm b'), fr: q('.fr em'), m: q('.line .m'), li: q('.line i'), lb: q('.line b'), lg: q('.line u'), pc: q('.pc b'), br: q('.br i'), gn: q('.gear b'), gs: q('.gear small'), bw: q('.br'), s1: q('.s1'), s2: q('.s2'), sn: q('.sn'), cn: q('.cn') }; this.last = {};
     this.e.s1.oninput = () => this.on.sun?.(this.e.s1.value / 1000); this.e.s2.oninput = () => this.on.cloud?.(this.e.s2.value / 100);
   }
-  show(m) { this.title.hidden = m !== 'title'; this.pick.hidden = m !== 'pick'; if (m !== 'pause') this.scene.hidden = m !== 'prep'; this.prep.hidden = m !== 'prep'; this.hud.hidden = !(m === 'run' || m === 'count' || m === 'pause'); this.pad.hidden = this.lr.hidden = !(this.touch && (m === 'run' || m === 'count')); this.stop.hidden = m !== 'pause'; this.end.hidden = m !== 'result'; this.root.dataset.m = m; if (m !== 'result') this.on.shotoff(); if (m !== 'title') this.how.hidden = true; if (m === 'run' || m === 'count') this.scene.hidden = true; }
+  show(m) { if (m === 'title' && this.root.dataset.m !== 'title') this.title.page(0); this.title.hidden = m !== 'title'; this.pick.hidden = m !== 'pick'; if (m !== 'pause') this.scene.hidden = m !== 'prep'; this.prep.hidden = m !== 'prep'; this.hud.hidden = !(m === 'run' || m === 'count' || m === 'pause'); this.pad.hidden = this.lr.hidden = !(this.touch && (m === 'run' || m === 'count')); this.stop.hidden = m !== 'pause'; this.end.hidden = m !== 'result'; this.root.dataset.m = m; if (m !== 'result') this.on.shotoff(); if (m !== 'title') this.how.hidden = true; if (m === 'run' || m === 'count') this.scene.hidden = true; }
   progress(k, mb, all) { if (k < (this.pk || 0)) return; this.pk = k; this.load.querySelector('b').style.transform = `scaleX(${k})`; if (all) { const n = this.load.querySelector('small'), t = `${mb.toFixed(1)} / ${all.toFixed(1)} MB`; if (n && n.textContent !== t) n.textContent = t; } }
   // 고른 사람을 받는 동안 달리기 단추에 얼마나 받았는지 보여 준다. 이름 없이 부르면 되돌린다
   ready2(name, k = 0) { const b = this.pick.querySelector('.go'); if (name) { this.go0 ??= b.textContent; b.textContent = `${name} 준비 중 ${Math.min(99, k * 100 | 0)}%`; } else if (this.go0 != null) { b.textContent = this.go0; this.go0 = null; } }
